@@ -1,0 +1,329 @@
+/* ========== MODEL-LIB — математика, инверсная кинематика, рендеринг ========== */
+import { KIND_COLOR, speciesById } from "./model-data.js";
+
+const RAD = Math.PI / 180;
+
+function wrap(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function clamp(n, a, b) {
+  return Math.min(b, Math.max(a, n));
+}
+
+export function boneLength(species, poseMap, id) {
+  const joint = species.joints.find((j) => j.id === id);
+  if (!joint || !joint.parent) return 0;
+  const a = poseMap[joint.parent];
+  const b = poseMap[id];
+  if (!a || !b) return 0.08;
+  return Math.hypot(b.x - a.x, b.y - a.y, (b.z ?? 0) - (a.z ?? 0)) || 0.08;
+}
+
+export function restLengths(species, poseMap) {
+  const lens = {};
+  for (const j of species.joints) lens[j.id] = boneLength(species, poseMap, j.id);
+  return lens;
+}
+
+function descendantIds(species, id) {
+  const out = [];
+  const walk = (parent) => {
+    for (const j of species.joints) {
+      if (j.parent === parent) {
+        out.push(j.id);
+        walk(j.id);
+      }
+    }
+  };
+  walk(id);
+  return out;
+}
+
+/** Move one joint. Children follow. Bone length stays. Optional angle limits. */
+export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
+  const next = clonePose(poseMap);
+  const joint = species.joints.find((j) => j.id === id);
+  if (!joint || !next[id]) return next;
+  const old = { ...next[id] };
+  if (!joint.parent || !next[joint.parent]) {
+    next[id] = { x: clamp(tx, 0.02, 0.98), y: clamp(ty, 0.02, 0.98) };
+  } else {
+    const p = next[joint.parent];
+    const parentDef = species.joints.find((j) => j.id === joint.parent);
+    let ang = Math.atan2(ty - p.y, tx - p.x);
+    const len = lengths[id] || 0.08;
+    if (limits && parentDef && parentDef.parent && next[parentDef.parent]) {
+      const g = next[parentDef.parent];
+      const pang = Math.atan2(p.y - g.y, p.x - g.x);
+      const delta = wrap(ang - pang);
+      const sign = delta < 0 ? -1 : 1;
+      const cone = Math.min(Math.abs(delta), joint.flex * RAD);
+      ang = pang + sign * cone;
+    }
+    next[id] = {
+      x: clamp(p.x + Math.cos(ang) * len, 0.02, 0.98),
+      y: clamp(p.y + Math.sin(ang) * len, 0.02, 0.98),
+    };
+  }
+  const dx = next[id].x - old.x;
+  const dy = next[id].y - old.y;
+  const kids = descendantIds(species, id);
+  for (const kid of kids) {
+    if (!next[kid]) continue;
+    next[kid] = {
+      x: clamp(next[kid].x + dx, 0.02, 0.98),
+      y: clamp(next[kid].y + dy, 0.02, 0.98),
+    };
+  }
+  return next;
+}
+
+function clonePose(poseMap) {
+  const next = {};
+  for (const [k, v] of Object.entries(poseMap)) next[k] = { x: v.x, y: v.y, z: v.z ?? 0 };
+  return next;
+}
+
+export function flipPose(species, poseMap) {
+  const next = clonePose(poseMap);
+  for (const id of Object.keys(next)) next[id] = { x: 1 - next[id].x, y: next[id].y };
+  const seen = new Set();
+  for (const j of species.joints) {
+    if (seen.has(j.id) || !j.id.startsWith("r")) continue;
+    const other = "l" + j.id.slice(1);
+    if (!next[other]) continue;
+    seen.add(j.id);
+    seen.add(other);
+    const tmp = next[j.id];
+    next[j.id] = next[other];
+    next[other] = tmp;
+  }
+  const pairs = [
+    ["frHip", "flHip"],
+    ["frKnee", "flKnee"],
+    ["frHoof", "flHoof"],
+    ["rrHip", "rlHip"],
+    ["rrKnee", "rlKnee"],
+    ["rrHock", "rlHock"],
+    ["rrHoof", "rlHoof"],
+    ["finL", "finR"],
+  ];
+  for (const [a, b] of pairs) {
+    if (!next[a] || !next[b]) continue;
+    const tmp = next[a];
+    next[a] = next[b];
+    next[b] = tmp;
+  }
+  return next;
+}
+
+/** Full 3D rotation around X, Y, Z axes (in degrees).
+ *  Order: X -> Y -> Z (intrinsic). Center is canvas center (0.5, 0.5, 0).
+ *  - Rot X: affects Y and Z (pitch / кивок)
+ *  - Rot Y: affects X and Z (yaw / поворот влево-вправо)
+ *  - Rot Z: affects X and Y (roll / кручение вокруг оси Z)
+ */
+export function rotatePose3D(poseMap, rotX, rotY, rotZ) {
+  const cx = 0.5;
+  const cy = 0.5;
+  const cz = 0;
+
+  const rx = (rotX * Math.PI) / 180;
+  const ry = (rotY * Math.PI) / 180;
+  const rz = (rotZ * Math.PI) / 180;
+
+  const cosX = Math.cos(rx);
+  const sinX = Math.sin(rx);
+  const cosY = Math.cos(ry);
+  const sinY = Math.sin(ry);
+  const cosZ = Math.cos(rz);
+  const sinZ = Math.sin(rz);
+
+  const next = {};
+  for (const [id, p] of Object.entries(poseMap)) {
+    if (!p) continue;
+    let x = (p.x ?? 0.5) - cx;
+    let y = (p.y ?? 0.5) - cy;
+    let z = (p.z ?? 0) - cz;
+
+    // --- Rotate around X axis (affects Y, Z) ---
+    const y1 = y * cosX - z * sinX;
+    const z1 = y * sinX + z * cosX;
+    y = y1;
+    z = z1;
+
+    // --- Rotate around Y axis (affects X, Z) ---
+    const x2 = x * cosY + z * sinY;
+    const z2 = -x * sinY + z * cosY;
+    x = x2;
+    z = z2;
+
+    // --- Rotate around Z axis (affects X, Y) ---
+    const x3 = x * cosZ - y * sinZ;
+    const y3 = x * sinZ + y * cosZ;
+    x = x3;
+    y = y3;
+
+    next[id] = {
+      x: cx + x,
+      y: cy + y,
+      z: cz + z,
+    };
+  }
+  return next;
+}
+
+/** Keep old single-axis Z rotation for backward compatibility. */
+export function rotatePose(poseMap, angleDegrees) {
+  return rotatePose3D(poseMap, 0, 0, angleDegrees);
+}
+
+/** Project a 3D joint to 2D screen space. Z affects depth (size / scale). */
+export function projectJoint(p, w, h) {
+  const z = p.z ?? 0;
+  // Orthographic-ish: depth scales the joint slightly so closer joints look bigger.
+  const scale = 1 + z * 0.6;
+  return {
+    x: (p.x ?? 0.5) * w * scale,
+    y: (p.y ?? 0.5) * h * scale,
+    scale,
+  };
+}
+
+export function renderPose(ctx, species, poseMap, w, h, opts) {
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, w, h);
+  const P = (id) => projectJoint(poseMap[id], w, h);
+  const X = (id) => (poseMap[id] && poseMap[id].x !== undefined ? poseMap[id].x : 0.5) * w;
+  const Y = (id) => (poseMap[id] && poseMap[id].y !== undefined ? poseMap[id].y : 0.5) * h;
+
+  if (opts.mannequin) {
+    for (const poly of species.membranes) {
+      ctx.beginPath();
+      poly.forEach((id, i) => {
+        const pp = P(id);
+        i === 0 ? ctx.moveTo(pp.x, pp.y) : ctx.lineTo(pp.x, pp.y);
+      });
+      ctx.closePath();
+      ctx.fillStyle = "rgba(150, 130, 200, 0.35)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(210, 200, 240, 0.7)";
+      ctx.lineWidth = Math.max(1, w * 0.003);
+      ctx.stroke();
+    }
+    const torso = species.joints.filter((j) => j.kind === "torso");
+    if (torso.length >= 2) {
+      ctx.beginPath();
+      torso.forEach((j, i) => {
+        const pp = P(j.id);
+        i === 0 ? ctx.moveTo(pp.x, pp.y) : ctx.lineTo(pp.x, pp.y);
+      });
+      ctx.strokeStyle = "rgba(0,0,0,0.01)";
+      ctx.stroke();
+    }
+    for (const joint of species.joints) {
+      if (!joint.parent || !poseMap[joint.id] || !poseMap[joint.parent]) continue;
+      const thick = joint.thick * h;
+      const p0 = P(joint.parent);
+      const p1 = P(joint.id);
+      const [c0, c1] = KIND_COLOR[joint.kind];
+      const grad = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
+      grad.addColorStop(0, c0);
+      grad.addColorStop(1, c1);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = Math.max(thick * 2 * ((p0.scale + p1.scale) / 2), 1);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.lineWidth = Math.max(1, thick * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+    for (const joint of species.joints) {
+      if (!poseMap[joint.id]) continue;
+      const p = P(joint.id);
+      const r = Math.max(3, joint.thick * h * p.scale * (joint.kind === "head" ? 2.4 : 0.95));
+      const g = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.2, p.x, p.y, r);
+      g.addColorStop(0, "#fff4ec");
+      g.addColorStop(1, KIND_COLOR[joint.kind][1]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = opts.active === joint.id ? "#ffffff" : g;
+      ctx.fill();
+    }
+  } else {
+    for (const joint of species.joints) {
+      if (!joint.parent || !poseMap[joint.id] || !poseMap[joint.parent]) continue;
+      const p0 = P(joint.parent);
+      const p1 = P(joint.id);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.strokeStyle = KIND_COLOR[joint.kind][1];
+      ctx.lineWidth = Math.max(3, w * 0.008 * ((p0.scale + p1.scale) / 2));
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+    for (const joint of species.joints) {
+      if (!poseMap[joint.id]) continue;
+      const p = P(joint.id);
+      const r = Math.max(4, w * 0.008 * p.scale);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = opts.active === joint.id ? "#fff" : "#ff4d6d";
+      ctx.fill();
+    }
+  }
+
+  if (opts.labels) {
+    ctx.fillStyle = "#fff";
+    ctx.font = `${Math.max(11, Math.round(w / 70))}px sans-serif`;
+    for (const joint of species.joints) {
+      if (!poseMap[joint.id]) continue;
+      ctx.fillText(joint.label, X(joint.id) + 6, Y(joint.id) - 6);
+    }
+  }
+}
+
+export function poseJson(species, poseMap, w, h) {
+  return {
+    species: species.id,
+    width: w,
+    height: h,
+    joints: species.joints.map((j) => ({
+      id: j.id,
+      label: j.label,
+      parent: j.parent,
+      kind: j.kind,
+      x: (poseMap[j.id] && poseMap[j.id].x !== undefined ? poseMap[j.id].x : 0) * w,
+      y: (poseMap[j.id] && poseMap[j.id].y !== undefined ? poseMap[j.id].y : 0) * h,
+      z: (poseMap[j.id] && poseMap[j.id].z !== undefined ? poseMap[j.id].z : 0),
+    })),
+  };
+}
+
+export function nearest(speciesId, pose, x, y, w, h) {
+  const species = speciesById(speciesId);
+  let best = null;
+  let bestD = 26 * 26;
+  for (const joint of species.joints) {
+    const p = pose[joint.id];
+    if (!p) continue;
+    const dx = p.x * w - x;
+    const dy = p.y * h - y;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = joint.id;
+    }
+  }
+  return best;
+}

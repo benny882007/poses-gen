@@ -1,0 +1,454 @@
+/* ========== UI — приложение Pose Studio (vanilla JS) ========== */
+import { SPECIES, speciesById, clonePose, KIND_COLOR } from "./model-data.js";
+import {
+  boneLength,
+  restLengths,
+  dragJoint,
+  flipPose,
+  rotatePose3D,
+  renderPose,
+  poseJson,
+  nearest,
+} from "./model-lib.js";
+
+const STORAGE_KEY = "pose-studio-v2";
+
+const SIZES = [
+  { id: "512", label: "512 × 512", w: 512, h: 512 },
+  { id: "768", label: "768 × 768", w: 768, h: 768 },
+  { id: "1024", label: "1024 × 1024", w: 1024, h: 1024 },
+  { id: "512x768", label: "512 × 768", w: 512, h: 768 },
+  { id: "768x512", label: "768 × 512", w: 768, h: 512 },
+];
+
+// ---------- DOM ----------
+const els = {
+  speciesBtns: document.getElementById("speciesBtns"),
+  speciesBlurb: document.getElementById("speciesBlurb"),
+  presetBtns: document.getElementById("presetBtns"),
+  chkLimits: document.getElementById("chkLimits"),
+  chkMannequin: document.getElementById("chkMannequin"),
+  chkLabels: document.getElementById("chkLabels"),
+  sizeSelect: document.getElementById("sizeSelect"),
+  btnMannequin: document.getElementById("btnMannequin"),
+  btnSkeleton: document.getElementById("btnSkeleton"),
+  btnJson: document.getElementById("btnJson"),
+  rotXSlider: document.getElementById("rotXSlider"),
+  rotXValue: document.getElementById("rotXValue"),
+  rotYSlider: document.getElementById("rotYSlider"),
+  rotYValue: document.getElementById("rotYValue"),
+  rotZSlider: document.getElementById("rotZSlider"),
+  rotZValue: document.getElementById("rotZValue"),
+  infoText: document.getElementById("infoText"),
+  canvas: document.getElementById("canvas"),
+  status: document.getElementById("status"),
+  stage: document.getElementById("stage"),
+};
+
+// ---------- State ----------
+let speciesId = "human";
+let presetId = "stand";
+let species = speciesById(speciesId);
+let size = SIZES.find((s) => s.id === "768") ?? SIZES[1];
+let basePose = clonePose(species.presets[0].pose);
+let pose = basePose;
+let lengths = restLengths(species, species.presets[0].pose);
+let active = null;
+let sizeId = "768";
+let labels = false;
+let limits = true;
+let mannequin = true;
+let rotX = 0;
+let rotY = 0;
+let rotZ = 0;
+let statusText = "Тяни сустав — кость держит длину, сгиб ограничен.";
+let view = { w: 640, h: 640 };
+let dragId = null;
+
+let canvas = els.canvas;
+let ctx = canvas.getContext("2d");
+let wrapRef = els.stage;
+
+// ---------- Init ----------
+function init() {
+  loadStored();
+  renderSpecies();
+  renderPresets();
+  updateSizeSelect();
+  attachListeners();
+  fitCanvas();
+  paint();
+
+  const ro = new ResizeObserver(fitCanvas);
+  ro.observe(wrapRef);
+}
+
+// ---------- Persistence ----------
+function loadStored() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (
+      data.speciesId &&
+      SPECIES.some((s) => s.id === data.speciesId)
+    ) {
+      const spec = speciesById(data.speciesId);
+      if (data.pose && spec.joints.every((j) => data.pose[j.id])) {
+        speciesId = data.speciesId;
+        species = spec;
+        basePose = data.pose;
+        pose = rotatePose(basePose, data.rotation ?? 0);
+        lengths = restLengths(spec, pose);
+        rotation = data.rotation ?? 0;
+        presetId = species.presets[0].id;
+      }
+    }
+    if (data.sizeId && SIZES.some((s) => s.id === data.sizeId)) {
+      sizeId = data.sizeId;
+      size = SIZES.find((s) => s.id === sizeId) ?? SIZES[1];
+    }
+    if (typeof data.limits === "boolean") limits = data.limits;
+    if (typeof data.mannequin === "boolean") mannequin = data.mannequin;
+    if (typeof data.labels === "boolean") labels = data.labels;
+    if (typeof data.rotX === "number") rotX = data.rotX;
+    if (typeof data.rotY === "number") rotY = data.rotY;
+    if (typeof data.rotZ === "number") rotZ = data.rotZ;
+  } catch {
+    /* ignore */
+  }
+  els.chkLimits.checked = limits;
+  els.chkMannequin.checked = mannequin;
+  els.chkLabels.checked = labels;
+  if (els.rotXSlider) {
+    els.rotXSlider.value = rotX;
+    els.rotXValue.textContent = `${rotX}°`;
+  }
+  if (els.rotYSlider) {
+    els.rotYSlider.value = rotY;
+    els.rotYValue.textContent = `${rotY}°`;
+  }
+  if (els.rotZSlider) {
+    els.rotZSlider.value = rotZ;
+    els.rotZValue.textContent = `${rotZ}°`;
+  }
+}
+
+function saveStored() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ speciesId, pose: basePose, sizeId, limits, mannequin, labels, rotX, rotY, rotZ }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+function wrap180(a) {
+  while (a > 180) a -= 360;
+  while (a < -180) a += 360;
+  return a;
+}
+
+function setRotation(x, y, z) {
+  rotX = wrap180(x);
+  rotY = wrap180(y);
+  rotZ = wrap180(z);
+  pose = rotatePose3D(basePose, rotX, rotY, rotZ);
+  lengths = restLengths(species, pose);
+  setStatus(`Поворот 3D: X=${rotX}° Y=${rotY}° Z=${rotZ}°`);
+  updateRotationUI();
+  saveStored();
+  paint();
+}
+
+function updateRotationUI() {
+  if (els.rotXSlider) {
+    els.rotXSlider.value = rotX;
+    els.rotXValue.textContent = `${rotX}°`;
+  }
+  if (els.rotYSlider) {
+    els.rotYSlider.value = rotY;
+    els.rotYValue.textContent = `${rotY}°`;
+  }
+  if (els.rotZSlider) {
+    els.rotZSlider.value = rotZ;
+    els.rotZValue.textContent = `${rotZ}°`;
+  }
+}
+
+function resetRotation() {
+  rotX = 0;
+  rotY = 0;
+  rotZ = 0;
+  pose = basePose;
+  lengths = restLengths(species, pose);
+  setStatus('Поворот сброшен');
+  updateRotationUI();
+  saveStored();
+  paint();
+}
+
+// ---------- Render UI ----------
+function renderSpecies() {
+  els.speciesBtns.innerHTML = "";
+  for (const item of SPECIES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = item.label;
+    btn.className = item.id === speciesId ? "active" : "";
+    btn.addEventListener("click", () => loadSpecies(item.id));
+    els.speciesBtns.appendChild(btn);
+  }
+  els.speciesBlurb.textContent = species.blurb;
+}
+
+function renderPresets() {
+  els.presetBtns.innerHTML = "";
+  for (const preset of species.presets) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = preset.label;
+    btn.className = preset.id === presetId ? "active" : "";
+    btn.addEventListener("click", () => loadPreset(preset.id));
+    els.presetBtns.appendChild(btn);
+  }
+  // flip + reset
+  const flipBtn = document.createElement("button");
+  flipBtn.type = "button";
+  flipBtn.textContent = "Отразить";
+  flipBtn.addEventListener("click", () => {
+    pose = flipPose(species, pose);
+    lengths = restLengths(species, pose);
+    setStatus("Отражено");
+    saveStored();
+    paint();
+  });
+  els.presetBtns.appendChild(flipBtn);
+
+  const rotMinusBtn = document.createElement("button");
+  rotMinusBtn.type = "button";
+  rotMinusBtn.textContent = "Повернуть −90° (Z)";
+  rotMinusBtn.addEventListener("click", () => setRotation(rotX, rotY, rotZ - 90));
+  els.presetBtns.appendChild(rotMinusBtn);
+
+  const rotPlusBtn = document.createElement("button");
+  rotPlusBtn.type = "button";
+  rotPlusBtn.textContent = "Повернуть +90° (Z)";
+  rotPlusBtn.addEventListener("click", () => setRotation(rotX, rotY, rotZ + 90));
+  els.presetBtns.appendChild(rotPlusBtn);
+
+  const resetRotBtn = document.createElement("button");
+  resetRotBtn.type = "button";
+  resetRotBtn.textContent = "Сброс поворота";
+  resetRotBtn.className = "reset-rot";
+  resetRotBtn.addEventListener("click", resetRotation);
+  els.presetBtns.appendChild(resetRotBtn);
+
+  const resetBtn = document.createElement("button");
+  resetBtn.type = "button";
+  resetBtn.textContent = "Сброс";
+  resetBtn.addEventListener("click", () => {
+    loadPreset(species.presets[0].id);
+  });
+  els.presetBtns.appendChild(resetBtn);
+
+  // refresh active class on preset buttons after append
+  for (const btn of els.presetBtns.querySelectorAll("button")) {
+    btn.className = btn.textContent === presetId ? "active" : "";
+  }
+}
+
+function updateSizeSelect() {
+  els.sizeSelect.value = sizeId;
+}
+
+function setStatus(text) {
+  statusText = text;
+  els.status.textContent = text;
+}
+
+// ---------- Species / preset ----------
+function loadSpecies(id) {
+  const spec = speciesById(id);
+  const preset = spec.presets[0];
+  speciesId = id;
+  species = spec;
+  presetId = preset.id;
+  basePose = clonePose(preset.pose);
+  rotX = 0;
+  rotY = 0;
+  rotZ = 0;
+  pose = basePose;
+  lengths = restLengths(spec, preset.pose);
+  setStatus(spec.blurb);
+  active = null;
+  renderSpecies();
+  renderPresets();
+  updateRotationUI();
+  saveStored();
+  paint();
+}
+
+function loadPreset(id) {
+  const preset = species.presets.find((p) => p.id === id) ?? species.presets[0];
+  presetId = preset.id;
+  basePose = clonePose(preset.pose);
+  rotX = 0;
+  rotY = 0;
+  rotZ = 0;
+  pose = basePose;
+  lengths = restLengths(species, preset.pose);
+  setStatus(preset.label);
+  active = null;
+  renderPresets();
+  updateRotationUI();
+  saveStored();
+  paint();
+}
+
+// ---------- Canvas fit ----------
+function fitCanvas() {
+  const rect = wrapRef.getBoundingClientRect();
+  const maxW = Math.max(240, rect.width - 8);
+  const maxH = Math.max(240, rect.height - 8);
+  const aspect = size.w / size.h;
+  let w = maxW;
+  let h = w / aspect;
+  if (h > maxH) {
+    h = maxH;
+    w = h * aspect;
+  }
+  view = { w: Math.floor(w), h: Math.floor(h) };
+  paint();
+}
+
+// ---------- Paint ----------
+function paint() {
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.floor(view.w * scale);
+  canvas.height = Math.floor(view.h * scale);
+  canvas.style.width = `${view.w}px`;
+  canvas.style.height = `${view.h}px`;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  renderPose(ctx, species, pose, view.w, view.h, { labels, active, mannequin });
+}
+
+// ---------- Pointer / drag ----------
+function pointerPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+function onDown(e) {
+  const { x, y } = pointerPos(e);
+  const id = nearest(speciesId, pose, x, y, view.w, view.h);
+  if (!id) return;
+  dragId = id;
+  active = id;
+  canvas.setPointerCapture(e.pointerId);
+  paint();
+}
+
+function onMove(e) {
+  if (!dragId) return;
+  const { x, y } = pointerPos(e);
+  pose = dragJoint(species, pose, lengths, dragId, x / view.w, y / view.h, limits);
+  lengths = restLengths(species, pose);
+  saveStored();
+  paint();
+}
+
+function onUp() {
+  dragId = null;
+  active = null;
+  // Сохраняем перетасканную позу как новую базу (обратный поворот, чтобы слайдеры XYZ продолжали работать)
+  basePose = rotatePose3D(pose, -rotX, -rotY, -rotZ);
+  rotX = 0;
+  rotY = 0;
+  rotZ = 0;
+  updateRotationUI();
+  paint();
+}
+
+// ---------- Export ----------
+function exportCanvas(withLabels, asMannequin) {
+  const c = document.createElement("canvas");
+  c.width = size.w;
+  c.height = size.h;
+  const cctx = c.getContext("2d");
+  if (!cctx) return null;
+  renderPose(cctx, species, pose, size.w, size.h, {
+    labels: withLabels,
+    active: null,
+    mannequin: asMannequin,
+  });
+  return c;
+}
+
+function downloadPng(asMannequin) {
+  const c = exportCanvas(false, asMannequin);
+  if (!c) return;
+  const a = document.createElement("a");
+  a.href = c.toDataURL("image/png");
+  a.download = `${species.id}_${asMannequin ? "mannequin" : "sticks"}_${size.w}x${size.h}.png`;
+  a.click();
+  setStatus(asMannequin ? "PNG манекена скачан" : "PNG скелета скачан");
+}
+
+function downloadJson() {
+  const blob = new Blob([JSON.stringify(poseJson(species, pose, size.w, size.h), null, 2)], {
+    type: "application/json",
+  });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${species.id}_pose.json`;
+  a.click();
+  setStatus("JSON скачан");
+}
+
+// ---------- Listeners ----------
+function attachListeners() {
+  els.chkLimits.addEventListener("change", (e) => {
+    limits = e.target.checked;
+    saveStored();
+  });
+  els.chkMannequin.addEventListener("change", (e) => {
+    mannequin = e.target.checked;
+    saveStored();
+    paint();
+  });
+  els.chkLabels.addEventListener("change", (e) => {
+    labels = e.target.checked;
+    saveStored();
+    paint();
+  });
+  els.sizeSelect.addEventListener("change", (e) => {
+    sizeId = e.target.value;
+    size = SIZES.find((s) => s.id === sizeId) ?? SIZES[1];
+    saveStored();
+    fitCanvas();
+  });
+  els.btnMannequin.addEventListener("click", () => downloadPng(true));
+  els.btnSkeleton.addEventListener("click", () => downloadPng(false));
+  els.btnJson.addEventListener("click", downloadJson);
+  if (els.rotXSlider) {
+    els.rotXSlider.addEventListener("input", (e) => setRotation(Number(e.target.value), rotY, rotZ));
+  }
+  if (els.rotYSlider) {
+    els.rotYSlider.addEventListener("input", (e) => setRotation(rotX, Number(e.target.value), rotZ));
+  }
+  if (els.rotZSlider) {
+    els.rotZSlider.addEventListener("input", (e) => setRotation(rotX, rotY, Number(e.target.value)));
+  }
+
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onUp);
+  canvas.addEventListener("pointerleave", onUp);
+}
+
+// ---------- Start ----------
+init();
