@@ -33,6 +33,7 @@
     button:hover, select:hover { border-color: var(--primary); }
     button.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
     button.primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 500; width: 100%; text-align: center; }
+button.reset-rot { background: rgba(255,255,255,0.08); color: var(--muted); font-size: 0.75rem; padding: 6px 8px; width: 100%; text-align: center; }
     select { width: 100%; }
     label.check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; }
     label.check input { width: 16px; height: 16px; accent-color: var(--primary); }
@@ -72,6 +73,17 @@
       <label class="check"><input type="checkbox" id="chkLimits" checked /> Лимиты сгиба</label>
       <label class="check"><input type="checkbox" id="chkMannequin" checked /> Объёмный манекен</label>
       <label class="check"><input type="checkbox" id="chkLabels" /> Подписи</label>
+      <label class="hint" style="display:block">Поворот вокруг оси X (качание вперед-назад, меняет Y,Z)</label>
+      <input type="range" id="rotXSlider" min="-180" max="180" step="1" value="0" style="width:100%;margin-top:4px" />
+      <output id="rotXValue">0°</output>
+
+      <label class="hint" style="display:block;margin-top:8px">Поворот вокруг оси Y (поворот влево-вправо, меняет X,Z)</label>
+      <input type="range" id="rotYSlider" min="-180" max="180" step="1" value="0" style="width:100%;margin-top:4px" />
+      <output id="rotYValue">0°</output>
+
+      <label class="hint" style="display:block;margin-top:8px">Поворот вокруг оси Z (кручение, меняет X,Y)</label>
+      <input type="range" id="rotZSlider" min="-180" max="180" step="1" value="0" style="width:100%;margin-top:4px" />
+      <output id="rotZValue">0°</output>
       <label class="hint" style="display:block">
         Экспорт
         <select id="sizeSelect" style="margin-top:4px">
@@ -94,8 +106,8 @@
       <p class="status" id="status">Тяни сустав — кость держит длину, сгиб ограничен.</p>
     </div>
   </div>
-  <script src="model-data.js"></script>
-  <script src="model-lib.js"></script>
-  <script src="ui.js"></script>
+  <script type="module" src="model-data.js"></script>
+  <script type="module" src="model-lib.js"></script>
+  <script type="module" src="ui.js"></script>
 </body>
 </html>
