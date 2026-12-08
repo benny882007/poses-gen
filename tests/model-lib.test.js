@@ -78,6 +78,42 @@ test("dragging a joint preserves its 3D bone length when depth differs", () => {
   assert.ok(Math.abs(restLengths(species, moved).child - lengths.child) < 1e-10);
 });
 
+test("joint flex limit is taken from the pivot joint", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null, flex: 0, hyperext: 0 },
+      { id: "pivot", parent: "root", flex: 30, hyperext: 10 },
+      { id: "tip", parent: "pivot", flex: 170, hyperext: 80 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0 },
+  };
+  const moved = dragJoint(species, pose, restLengths(species, pose), "tip", 0.4, 0.9, true);
+  const angle = Math.atan2(moved.tip.y - moved.pivot.y, moved.tip.x - moved.pivot.x);
+  assert.ok(Math.abs(angle - Math.PI / 6) < 1e-10);
+});
+
+test("joint hyperextension limit constrains the opposite direction", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null, flex: 0, hyperext: 0 },
+      { id: "pivot", parent: "root", flex: 30, hyperext: 10 },
+      { id: "tip", parent: "pivot", flex: 170, hyperext: 80 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0 },
+  };
+  const moved = dragJoint(species, pose, restLengths(species, pose), "tip", 0.4, 0.1, true);
+  const angle = Math.atan2(moved.tip.y - moved.pivot.y, moved.tip.x - moved.pivot.x);
+  assert.ok(Math.abs(angle + Math.PI / 18) < 1e-10);
+});
+
 test("dragging a root near the canvas edge moves its chain rigidly", () => {
   const species = {
     joints: [
