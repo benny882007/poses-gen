@@ -8,6 +8,7 @@ import {
   renderPose,
   poseJson,
   nearest,
+  normalizeStoredPose,
 } from "./model-lib.js";
 
 const STORAGE_KEY = "pose-studio-v2";
@@ -84,15 +85,6 @@ function init() {
 }
 
 // ---------- Persistence ----------
-function isValidStoredPose(spec, candidate) {
-  if (!candidate || typeof candidate !== "object") return false;
-  return spec.joints.every((joint) => {
-    const point = candidate[joint.id];
-    return point && Number.isFinite(point.x) && Number.isFinite(point.y) &&
-      (point.z === undefined || Number.isFinite(point.z));
-  });
-}
-
 function loadStored() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -103,10 +95,11 @@ function loadStored() {
       SPECIES.some((s) => s.id === data.speciesId)
     ) {
       const spec = speciesById(data.speciesId);
-      if (isValidStoredPose(spec, data.pose)) {
+      const restoredPose = normalizeStoredPose(spec, data.pose);
+      if (restoredPose) {
         speciesId = data.speciesId;
         species = spec;
-        basePose = clonePose(data.pose);
+        basePose = restoredPose;
         // Older saves used one Z-axis field named "rotation".
         rotX = wrap180(Number.isFinite(data.rotX) ? data.rotX : 0);
         rotY = wrap180(Number.isFinite(data.rotY) ? data.rotY : 0);
