@@ -49,7 +49,7 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
   if (!joint || !next[id]) return next;
   const old = { ...next[id] };
   if (!joint.parent || !next[joint.parent]) {
-    next[id] = { x: clamp(tx, 0.02, 0.98), y: clamp(ty, 0.02, 0.98) };
+    next[id] = { ...next[id], x: clamp(tx, 0.02, 0.98), y: clamp(ty, 0.02, 0.98) };
   } else {
     const p = next[joint.parent];
     const parentDef = species.joints.find((j) => j.id === joint.parent);
@@ -64,6 +64,7 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
       ang = pang + sign * cone;
     }
     next[id] = {
+      ...next[id],
       x: clamp(p.x + Math.cos(ang) * len, 0.02, 0.98),
       y: clamp(p.y + Math.sin(ang) * len, 0.02, 0.98),
     };
@@ -74,6 +75,7 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
   for (const kid of kids) {
     if (!next[kid]) continue;
     next[kid] = {
+      ...next[kid],
       x: clamp(next[kid].x + dx, 0.02, 0.98),
       y: clamp(next[kid].y + dy, 0.02, 0.98),
     };
@@ -89,7 +91,7 @@ function clonePose(poseMap) {
 
 export function flipPose(species, poseMap) {
   const next = clonePose(poseMap);
-  for (const id of Object.keys(next)) next[id] = { x: 1 - next[id].x, y: next[id].y };
+  for (const id of Object.keys(next)) next[id] = { ...next[id], x: 1 - next[id].x };
   const seen = new Set();
   for (const j of species.joints) {
     if (seen.has(j.id) || !j.id.startsWith("r")) continue;
@@ -288,7 +290,8 @@ export function renderPose(ctx, species, poseMap, w, h, opts) {
     ctx.font = `${Math.max(11, Math.round(w / 70))}px sans-serif`;
     for (const joint of species.joints) {
       if (!poseMap[joint.id]) continue;
-      ctx.fillText(joint.label, X(joint.id) + 6, Y(joint.id) - 6);
+      const p = P(joint.id);
+      ctx.fillText(joint.label, p.x + 6, p.y - 6);
     }
   }
 }
@@ -317,8 +320,9 @@ export function nearest(speciesId, pose, x, y, w, h) {
   for (const joint of species.joints) {
     const p = pose[joint.id];
     if (!p) continue;
-    const dx = p.x * w - x;
-    const dy = p.y * h - y;
+    const projected = projectJoint(p, w, h);
+    const dx = projected.x - x;
+    const dy = projected.y - y;
     const d = dx * dx + dy * dy;
     if (d < bestD) {
       bestD = d;
