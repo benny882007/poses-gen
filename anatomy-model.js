@@ -155,22 +155,29 @@ export function validateAnatomyDefinition(anatomy) {
     }
   }
 
-  const visited = new Set();
-  const active = new Set();
-  let hasCycle = false;
-  const visit = (id) => {
-    if (active.has(id)) {
-      hasCycle = true;
-      return;
+  // Kahn's algorithm checks every component without recursive traversal.
+  // This keeps validation safe for large imported rigs with deep joint chains.
+  const cycleInDegree = new Map(Array.from(jointById.keys(), (id) => [id, 0]));
+  for (const childIds of outgoingByJoint.values()) {
+    for (const childId of childIds) {
+      cycleInDegree.set(childId, (cycleInDegree.get(childId) ?? 0) + 1);
     }
-    if (visited.has(id)) return;
-    active.add(id);
-    for (const childId of outgoingByJoint.get(id) ?? []) visit(childId);
-    active.delete(id);
-    visited.add(id);
-  };
-  for (const id of jointById.keys()) visit(id);
-  if (hasCycle) {
+  }
+  const acyclicQueue = [];
+  for (const [id, degree] of cycleInDegree) {
+    if (degree === 0) acyclicQueue.push(id);
+  }
+  let processedForCycle = 0;
+  for (let cursor = 0; cursor < acyclicQueue.length; cursor += 1) {
+    const id = acyclicQueue[cursor];
+    processedForCycle += 1;
+    for (const childId of outgoingByJoint.get(id) ?? []) {
+      const nextDegree = cycleInDegree.get(childId) - 1;
+      cycleInDegree.set(childId, nextDegree);
+      if (nextDegree === 0) acyclicQueue.push(childId);
+    }
+  }
+  if (processedForCycle !== jointById.size) {
     add("SEGMENT_CYCLE", "$.segments", "Segment graph must be acyclic.");
   }
 
