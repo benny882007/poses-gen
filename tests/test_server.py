@@ -1,5 +1,6 @@
 import threading
 import unittest
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 import server
@@ -23,6 +24,45 @@ class ServerTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
             thread.join(timeout=3)
+    def test_does_not_serve_repository_or_development_files(self):
+        httpd = server.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        blocked_paths = (
+            "/server.py",
+            "/README.md",
+            "/package.json",
+            "/tests/test_server.py",
+            "/.git/config",
+            "/.grok/app-env.json",
+        )
+        try:
+            thread.start()
+            for path in blocked_paths:
+                with self.subTest(path=path):
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(
+                            f"http://127.0.0.1:{httpd.server_address[1]}{path}",
+                            timeout=3,
+                        )
+                    self.assertEqual(error.exception.code, 404)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=3)
+
+    def test_directory_listing_is_disabled(self):
+        httpd = server.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        try:
+            thread.start()
+            with self.assertRaises(HTTPError) as error:
+                urlopen(f"http://127.0.0.1:{httpd.server_address[1]}/tests/", timeout=3)
+            self.assertEqual(error.exception.code, 404)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=3)
+
 
 
 if __name__ == "__main__":
