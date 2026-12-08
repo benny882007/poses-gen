@@ -78,30 +78,37 @@ test("dragging a joint preserves its 3D bone length when depth differs", () => {
   assert.ok(Math.abs(restLengths(species, moved).child - lengths.child) < 1e-10);
 });
 
-test("joint flex limit is taken from the pivot joint", () => {
+test("flex limits are specific to the moved edge, not shared by a branched pivot", () => {
   const species = {
     joints: [
       { id: "root", parent: null, flex: 0, hyperext: 0 },
       { id: "pivot", parent: "root", flex: 30, hyperext: 10 },
       { id: "tip", parent: "pivot", flex: 170, hyperext: 80 },
+      { id: "branch", parent: "pivot", flex: 45, hyperext: 5 },
     ],
   };
   const pose = {
     root: { x: 0.2, y: 0.5, z: 0 },
     pivot: { x: 0.4, y: 0.5, z: 0 },
     tip: { x: 0.6, y: 0.5, z: 0 },
+    branch: { x: 0.6, y: 0.5, z: 0 },
   };
-  const moved = dragJoint(species, pose, restLengths(species, pose), "tip", 0.4, 0.9, true);
-  const angle = Math.atan2(moved.tip.y - moved.pivot.y, moved.tip.x - moved.pivot.x);
-  assert.ok(Math.abs(angle - Math.PI / 6) < 1e-10);
+  const lengths = restLengths(species, pose);
+  const movedTip = dragJoint(species, pose, lengths, "tip", 0.4, 0.9, true);
+  const tipAngle = Math.atan2(movedTip.tip.y - movedTip.pivot.y, movedTip.tip.x - movedTip.pivot.x);
+  assert.ok(Math.abs(tipAngle - Math.PI / 2) < 1e-10);
+
+  const movedBranch = dragJoint(species, pose, lengths, "branch", 0.4, 0.9, true);
+  const branchAngle = Math.atan2(movedBranch.branch.y - movedBranch.pivot.y, movedBranch.branch.x - movedBranch.pivot.x);
+  assert.ok(Math.abs(branchAngle - Math.PI / 4) < 1e-10);
 });
 
-test("joint hyperextension limit constrains the opposite direction", () => {
+test("edge hyperextension limit constrains the opposite direction", () => {
   const species = {
     joints: [
       { id: "root", parent: null, flex: 0, hyperext: 0 },
-      { id: "pivot", parent: "root", flex: 30, hyperext: 10 },
-      { id: "tip", parent: "pivot", flex: 170, hyperext: 80 },
+      { id: "pivot", parent: "root", flex: 170, hyperext: 80 },
+      { id: "tip", parent: "pivot", flex: 30, hyperext: 10 },
     ],
   };
   const pose = {
@@ -112,6 +119,34 @@ test("joint hyperextension limit constrains the opposite direction", () => {
   const moved = dragJoint(species, pose, restLengths(species, pose), "tip", 0.4, 0.1, true);
   const angle = Math.atan2(moved.tip.y - moved.pivot.y, moved.tip.x - moved.pivot.x);
   assert.ok(Math.abs(angle + Math.PI / 18) < 1e-10);
+});
+
+test("bendSign mirrors flexion direction without swapping flex and hyperextension", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null, flex: 0, hyperext: 0 },
+      { id: "pivot", parent: "root", flex: 170, hyperext: 80 },
+      { id: "tip", parent: "pivot", flex: 30, hyperext: 10, bendSign: -1 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0 },
+  };
+  const moved = dragJoint(species, pose, restLengths(species, pose), "tip", 0.4, 0.9, true);
+  const angle = Math.atan2(moved.tip.y - moved.pivot.y, moved.tip.x - moved.pivot.x);
+  assert.ok(Math.abs(angle - Math.PI / 18) < 1e-10);
+});
+
+test("human right-side joints declare the mirrored flexion direction", () => {
+  const human = SPECIES.find((item) => item.id === "human");
+  for (const id of ["rShoulder", "rElbow", "rWrist", "rHip", "rKnee", "rAnkle"]) {
+    assert.equal(human.joints.find((joint) => joint.id === id).bendSign, -1, id);
+  }
+  for (const id of ["lShoulder", "lElbow", "lWrist", "lHip", "lKnee", "lAnkle"]) {
+    assert.equal(human.joints.find((joint) => joint.id === id).bendSign, 1, id);
+  }
 });
 
 test("dragging a root near the canvas edge moves its chain rigidly", () => {
