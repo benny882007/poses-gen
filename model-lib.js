@@ -72,15 +72,25 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
       y: clamp(p.y + Math.sin(ang) * len, 0.02, 0.98),
     };
   }
-  const dx = next[id].x - old.x;
-  const dy = next[id].y - old.y;
-  const kids = descendantIds(species, id);
-  for (const kid of kids) {
-    if (!next[kid]) continue;
-    next[kid] = {
-      ...next[kid],
-      x: clamp(next[kid].x + dx, 0.02, 0.98),
-      y: clamp(next[kid].y + dy, 0.02, 0.98),
+  const kids = descendantIds(species, id).filter((kid) => next[kid]);
+  const movedIds = [id, ...kids];
+  let dx = next[id].x - old.x;
+  let dy = next[id].y - old.y;
+
+  // Translate the whole descendant chain as one rigid group. Clamping each
+  // joint separately would shorten bones when any descendant reaches an edge.
+  const minDx = Math.max(...movedIds.map((jointId) => 0.02 - next[jointId].x));
+  const maxDx = Math.min(...movedIds.map((jointId) => 0.98 - next[jointId].x));
+  const minDy = Math.max(...movedIds.map((jointId) => 0.02 - next[jointId].y));
+  const maxDy = Math.min(...movedIds.map((jointId) => 0.98 - next[jointId].y));
+  if (minDx <= maxDx) dx = clamp(dx, minDx, maxDx);
+  if (minDy <= maxDy) dy = clamp(dy, minDy, maxDy);
+
+  for (const jointId of movedIds) {
+    next[jointId] = {
+      ...next[jointId],
+      x: next[jointId].x + dx,
+      y: next[jointId].y + dy,
     };
   }
   return next;
