@@ -1,0 +1,293 @@
+const SIDE_VALUES = new Set(["left", "right", "center", "near", "far"]);
+const CONSTRAINT_TYPES = new Set(["hinge", "free", "fixed"]);
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/**
+ * Validate the structural contract of an AnatomyDefinition.
+ * This function is deliberately pure: it never normalizes or mutates input.
+ *
+ * @param {unknown} anatomy
+ * @returns {{ valid: boolean, errors: Array<{ code: string, path: string, message: string }> }}
+ */
+export function validateAnatomyDefinition(anatomy) {
+  const errors = [];
+  const add = (code, path, message) => errors.push({ code, path, message });
+  const requireId = (item, path) => {
+    if (!isRecord(item) || !isNonEmptyString(item.id)) {
+      add("INVALID_ID", path + ".id", "Expected a non-empty string ID.");
+      return null;
+    }
+    return item.id;
+  };
+
+  if (!isRecord(anatomy)) {
+    return {
+      valid: false,
+      errors: [{ code: "INVALID_ANATOMY", path: "$", message: "Expected an AnatomyDefinition object." }],
+    };
+  }
+
+  if (!isNonEmptyString(anatomy.id)) {
+    add("INVALID_ID", "$.id", "Expected a non-empty string ID.");
+  }
+  if (!isNonEmptyString(anatomy.label)) {
+    add("INVALID_LABEL", "$.label", "Expected a non-empty label.");
+  }
+  if (!Number.isInteger(anatomy.schemaVersion) || anatomy.schemaVersion < 1) {
+    add("INVALID_SCHEMA_VERSION", "$.schemaVersion", "Expected a positive integer schema version.");
+  }
+
+  for (const field of ["joints", "segments", "constraints", "surfaces", "symmetryPairs"]) {
+    if (!Array.isArray(anatomy[field])) {
+      add("INVALID_COLLECTION", "$." + field, "Expected an array.");
+    }
+  }
+
+  const joints = Array.isArray(anatomy.joints) ? anatomy.joints : [];
+  const segments = Array.isArray(anatomy.segments) ? anatomy.segments : [];
+  const constraints = Array.isArray(anatomy.constraints) ? anatomy.constraints : [];
+  const surfaces = Array.isArray(anatomy.surfaces) ? anatomy.surfaces : [];
+  const symmetryPairs = Array.isArray(anatomy.symmetryPairs) ? anatomy.symmetryPairs : [];
+
+  if (joints.length === 0) {
+    add("EMPTY_JOINTS", "$.joints", "An anatomy must contain at least one joint.");
+  }
+
+  const jointById = new Map();
+  const segmentById = new Map();
+  const globalIds = new Map();
+
+  const registerId = (id, path, collection, localMap) => {
+    if (id === null) return;
+    if (localMap.has(id)) {
+      add("DUPLICATE_ID", path + ".id", "ID is duplicated in " + collection + ".");
+      return;
+    }
+    localMap.set(id, path);
+    if (globalIds.has(id)) {
+      add("DUPLICATE_GLOBAL_ID", path + ".id", "ID is already used at " + globalIds.get(id) + ".");
+    } else {
+      globalIds.set(id, path);
+    }
+  };
+
+  for (let i = 0; i < joints.length; i += 1) {
+    const joint = joints[i];
+    const path = "$.joints[" + i + "]";
+    const id = requireId(joint, path);
+    registerId(id, path, "joints", jointById);
+    if (!isRecord(joint)) continue;
+    if (!isNonEmptyString(joint.label)) {
+      add("INVALID_LABEL", path + ".label", "Expected a non-empty joint label.");
+    }
+    if (joint.side !== undefined && !SIDE_VALUES.has(joint.side)) {
+      add("INVALID_SIDE", path + ".side", "Expected left, right, center, near, or far.");
+    }
+    for (const field of ["role", "landmark"]) {
+      if (joint[field] !== undefined && !isNonEmptyString(joint[field])) {
+        add("INVALID_OPTIONAL_STRING", path + "." + field, "Expected a non-empty string when provided.");
+      }
+    }
+  }
+
+  const roots = joints.filter((joint) => isRecord(joint) && (joint.parentJointId === null || joint.parentJointId === undefined));
+  if (joints.length > 0 && roots.length !== 1) {
+    add("INVALID_ROOT_COUNT", "$.joints", "Expected exactly one root joint.");
+  }
+
+  const incomingByJoint = new Map();
+  const outgoingByJoint = new Map();
+  for (let i = 0; i < segments.length; i += 1) {
+    const segment = segments[i];
+    const path = "$.segments[" + i + "]";
+    const id = requireId(segment, path);
+    registerId(id, path, "segments", segmentById);
+    if (!isRecord(segment)) continue;
+    const from = segment.fromJointId;
+    const to = segment.toJointId;
+    if (!isNonEmptyString(from) || !jointById.has(from)) {
+      add("UNKNOWN_SEGMENT_ENDPOINT", path + ".fromJointId", "Segment source must reference an existing joint.");
+    }
+    if (!isNonEmptyString(to) || !jointById.has(to)) {
+      add("UNKNOWN_SEGMENT_ENDPOINT", path + ".toJointId", "Segment target must reference an existing joint.");
+    }
+    if (from === to && isNonEmptyString(from)) {
+      add("SELF_SEGMENT", path, "A segment cannot connect a joint to itself.");
+    }
+    if (segment.role !== undefined && !isNonEmptyString(segment.role)) {
+      add("INVALID_OPTIONAL_STRING", path + ".role", "Expected a non-empty string when provided.");
+    }
+    if (segment.length !== undefined && (!Number.isFinite(segment.length) || segment.length <= 0)) {
+      add("INVALID_SEGMENT_LENGTH", path + ".length", "Segment length must be a positive finite number.");
+    }
+    if (segment.visualProfileId !== undefined && !isNonEmptyString(segment.visualProfileId)) {
+      add("INVALID_OPTIONAL_STRING", path + ".visualProfileId", "Expected a non-empty string when provided.");
+    }
+    if (isNonEmptyString(from) && jointById.has(from) && isNonEmptyString(to) && jointById.has(to)) {
+      if (!outgoingByJoint.has(from)) outgoingByJoint.set(from, []);
+      outgoingByJoint.get(from).push(to);
+      incomingByJoint.set(to, (incomingByJoint.get(to) ?? 0) + 1);
+    }
+  }
+
+  if (joints.length > 0 && segments.length !== joints.length - 1) {
+    add("INVALID_SEGMENT_COUNT", "$.segments", "A single-root tree must have exactly joints.length - 1 segments.");
+  }
+
+  for (const joint of joints) {
+    if (!isRecord(joint) || !isNonEmptyString(joint.id) || !jointById.has(joint.id)) continue;
+    const incomingCount = incomingByJoint.get(joint.id) ?? 0;
+    const isRoot = roots.length === 1 && roots[0] === joint;
+    if (isRoot && incomingCount !== 0) {
+      add("ROOT_HAS_INCOMING_SEGMENT", "$.joints", "The root joint cannot have an incoming segment.");
+    } else if (!isRoot && incomingCount !== 1) {
+      add("INVALID_INCOMING_SEGMENT_COUNT", "$.joints", "Every non-root joint must have exactly one incoming segment.");
+    }
+  }
+
+  if (roots.length === 1 && isNonEmptyString(roots[0].id)) {
+    const visited = new Set();
+    const active = new Set();
+    const visit = (id) => {
+      if (active.has(id)) return false;
+      if (visited.has(id)) return true;
+      active.add(id);
+      for (const childId of outgoingByJoint.get(id) ?? []) {
+        if (!visit(childId)) return false;
+      }
+      active.delete(id);
+      visited.add(id);
+      return true;
+    };
+    const acyclic = visit(roots[0].id);
+    if (!acyclic) {
+      add("SEGMENT_CYCLE", "$.segments", "Segment graph must be acyclic.");
+    }
+    if (visited.size !== jointById.size) {
+      add("DISCONNECTED_GRAPH", "$.segments", "All joints must be reachable from the root.");
+    }
+  }
+
+  for (let i = 0; i < constraints.length; i += 1) {
+    const constraint = constraints[i];
+    const path = "$.constraints[" + i + "]";
+    const id = requireId(constraint, path);
+    registerId(id, path, "constraints", new Map());
+    if (!isRecord(constraint)) continue;
+    if (!isNonEmptyString(constraint.pivotJointId) || !jointById.has(constraint.pivotJointId)) {
+      add("UNKNOWN_CONSTRAINT_PIVOT", path + ".pivotJointId", "Constraint pivot must reference an existing joint.");
+    }
+    const incoming = segmentById.get(constraint.incomingSegmentId);
+    const outgoing = segmentById.get(constraint.outgoingSegmentId);
+    if (!incoming) {
+      add("UNKNOWN_CONSTRAINT_SEGMENT", path + ".incomingSegmentId", "Incoming segment must reference an existing segment.");
+    }
+    if (!outgoing) {
+      add("UNKNOWN_CONSTRAINT_SEGMENT", path + ".outgoingSegmentId", "Outgoing segment must reference an existing segment.");
+    }
+    if (incoming && outgoing && isNonEmptyString(constraint.pivotJointId)) {
+      const incomingSegment = segments.find((item) => isRecord(item) && item.id === constraint.incomingSegmentId);
+      const outgoingSegment = segments.find((item) => isRecord(item) && item.id === constraint.outgoingSegmentId);
+      if (incomingSegment?.toJointId !== constraint.pivotJointId) {
+        add("CONSTRAINT_INCOMING_MISMATCH", path + ".incomingSegmentId", "Incoming segment must end at the pivot joint.");
+      }
+      if (outgoingSegment?.fromJointId !== constraint.pivotJointId) {
+        add("CONSTRAINT_OUTGOING_MISMATCH", path + ".outgoingSegmentId", "Outgoing segment must start at the pivot joint.");
+      }
+    }
+    if (!CONSTRAINT_TYPES.has(constraint.type)) {
+      add("INVALID_CONSTRAINT_TYPE", path + ".type", "Expected hinge, free, or fixed.");
+    }
+    const hasMin = constraint.minAngle !== undefined;
+    const hasMax = constraint.maxAngle !== undefined;
+    if (constraint.type === "hinge" && (!Number.isFinite(constraint.minAngle) || !Number.isFinite(constraint.maxAngle))) {
+      add("INVALID_CONSTRAINT_RANGE", path, "Hinge constraints require finite minAngle and maxAngle.");
+    } else if (hasMin !== hasMax || (hasMin && (!Number.isFinite(constraint.minAngle) || !Number.isFinite(constraint.maxAngle)))) {
+      add("INVALID_CONSTRAINT_RANGE", path, "Constraint angle bounds must be provided together as finite numbers.");
+    } else if (hasMin && constraint.minAngle > constraint.maxAngle) {
+      add("INVALID_CONSTRAINT_RANGE", path, "minAngle cannot exceed maxAngle.");
+    }
+    if (constraint.referenceFrame !== undefined && !isNonEmptyString(constraint.referenceFrame)) {
+      add("INVALID_OPTIONAL_STRING", path + ".referenceFrame", "Expected a non-empty string when provided.");
+    }
+    if (constraint.bendDirection !== undefined && !isNonEmptyString(constraint.bendDirection)) {
+      add("INVALID_OPTIONAL_STRING", path + ".bendDirection", "Expected a non-empty string when provided.");
+    }
+  }
+
+  for (let i = 0; i < surfaces.length; i += 1) {
+    const surface = surfaces[i];
+    const path = "$.surfaces[" + i + "]";
+    const id = requireId(surface, path);
+    registerId(id, path, "surfaces", new Map());
+    if (!isRecord(surface)) continue;
+    if (surface.type !== "polygon") {
+      add("INVALID_SURFACE_TYPE", path + ".type", "Only polygon surfaces are supported by schema version 1.");
+    }
+    if (!Array.isArray(surface.anchorJointIds) || surface.anchorJointIds.length < 3) {
+      add("INVALID_SURFACE_ANCHORS", path + ".anchorJointIds", "A polygon requires at least three ordered joint anchors.");
+    } else {
+      const seenAnchors = new Set();
+      for (let j = 0; j < surface.anchorJointIds.length; j += 1) {
+        const anchorId = surface.anchorJointIds[j];
+        if (!isNonEmptyString(anchorId) || !jointById.has(anchorId)) {
+          add("UNKNOWN_SURFACE_ANCHOR", path + ".anchorJointIds[" + j + "]", "Surface anchor must reference an existing joint.");
+        } else if (seenAnchors.has(anchorId)) {
+          add("DUPLICATE_SURFACE_ANCHOR", path + ".anchorJointIds[" + j + "]", "Surface anchors must not repeat.");
+        } else {
+          seenAnchors.add(anchorId);
+        }
+      }
+    }
+    if (typeof surface.closed !== "boolean") {
+      add("INVALID_SURFACE_CLOSURE", path + ".closed", "Surface closure must be explicit.");
+    }
+    if (surface.visualProfileId !== undefined && !isNonEmptyString(surface.visualProfileId)) {
+      add("INVALID_OPTIONAL_STRING", path + ".visualProfileId", "Expected a non-empty string when provided.");
+    }
+  }
+
+  const pairedJoints = new Set();
+  const knownPairs = new Set();
+  for (let i = 0; i < symmetryPairs.length; i += 1) {
+    const pair = symmetryPairs[i];
+    const path = "$.symmetryPairs[" + i + "]";
+    if (!isRecord(pair)) {
+      add("INVALID_SYMMETRY_PAIR", path, "Expected an object with aJointId and bJointId.");
+      continue;
+    }
+    const a = pair.aJointId;
+    const b = pair.bJointId;
+    if (!isNonEmptyString(a) || !jointById.has(a)) {
+      add("UNKNOWN_SYMMETRY_JOINT", path + ".aJointId", "Symmetry pair must reference an existing joint.");
+    }
+    if (!isNonEmptyString(b) || !jointById.has(b)) {
+      add("UNKNOWN_SYMMETRY_JOINT", path + ".bJointId", "Symmetry pair must reference an existing joint.");
+    }
+    if (a === b && isNonEmptyString(a)) {
+      add("SELF_SYMMETRY_PAIR", path, "A joint cannot be paired with itself.");
+    }
+    if (isNonEmptyString(a) && isNonEmptyString(b) && a !== b) {
+      const key = [a, b].sort().join("\u0000");
+      if (knownPairs.has(key)) {
+        add("DUPLICATE_SYMMETRY_PAIR", path, "Symmetry pair is duplicated.");
+      }
+      knownPairs.add(key);
+      for (const jointId of [a, b]) {
+        if (pairedJoints.has(jointId)) {
+          add("OVERLAPPING_SYMMETRY_PAIR", path, "A joint cannot belong to multiple symmetry pairs.");
+        }
+        pairedJoints.add(jointId);
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
