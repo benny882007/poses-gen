@@ -253,6 +253,22 @@ test("human mirrored limb edges declare their flexion directions", () => {
   }
 });
 
+
+test("mermaid and centaur mirrored arm chains use mirrored flexion signs", () => {
+  const expected = {
+    rShoulder: -1, lShoulder: 1,
+    rElbow: 1, lElbow: -1,
+    rWrist: -1, lWrist: 1,
+  };
+  for (const speciesId of ["mermaid", "centaur"]) {
+    const species = SPECIES.find((item) => item.id === speciesId);
+    for (const [id, sign] of Object.entries(expected)) {
+      assert.equal(species.joints.find((joint) => joint.id === id)?.bendSign, sign,
+        `${speciesId}/${id}: mirrored arm flexion direction`);
+    }
+  }
+});
+
 test("human arm and leg presets respect their edge-specific signed limits", () => {
   const human = SPECIES.find((item) => item.id === "human");
   const joints = new Map(human.joints.map((joint) => [joint.id, joint]));
