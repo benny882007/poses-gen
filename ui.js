@@ -1,7 +1,6 @@
 /* ========== UI — приложение Pose Studio (vanilla JS) ========== */
 import { SPECIES, speciesById, clonePose, KIND_COLOR } from "./model-data.js";
 import {
-  boneLength,
   restLengths,
   dragJoint,
   flipPose,
@@ -84,6 +83,15 @@ function init() {
 }
 
 // ---------- Persistence ----------
+function isValidStoredPose(spec, candidate) {
+  if (!candidate || typeof candidate !== "object") return false;
+  return spec.joints.every((joint) => {
+    const point = candidate[joint.id];
+    return point && Number.isFinite(point.x) && Number.isFinite(point.y) &&
+      (point.z === undefined || Number.isFinite(point.z));
+  });
+}
+
 function loadStored() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -94,13 +102,17 @@ function loadStored() {
       SPECIES.some((s) => s.id === data.speciesId)
     ) {
       const spec = speciesById(data.speciesId);
-      if (data.pose && spec.joints.every((j) => data.pose[j.id])) {
+      if (isValidStoredPose(spec, data.pose)) {
         speciesId = data.speciesId;
         species = spec;
-        basePose = data.pose;
-        pose = rotatePose(basePose, data.rotation ?? 0);
+        basePose = clonePose(data.pose);
+        // Older saves used one Z-axis field named "rotation".
+        rotX = Number.isFinite(data.rotX) ? data.rotX : 0;
+        rotY = Number.isFinite(data.rotY) ? data.rotY : 0;
+        rotZ = Number.isFinite(data.rotZ) ? data.rotZ :
+          (Number.isFinite(data.rotation) ? data.rotation : 0);
+        pose = rotatePose3D(basePose, rotX, rotY, rotZ);
         lengths = restLengths(spec, pose);
-        rotation = data.rotation ?? 0;
         presetId = species.presets[0].id;
       }
     }
@@ -345,6 +357,16 @@ function onDown(e) {
   const { x, y } = pointerPos(e);
   const id = nearest(speciesId, pose, x, y, view.w, view.h);
   if (!id) return;
+  // Commit the currently displayed pose before editing so no inverse Euler
+  // rotation is needed when the user releases the pointer.
+  if (rotX !== 0 || rotY !== 0 || rotZ !== 0) {
+    basePose = clonePose(pose);
+    pose = basePose;
+    rotX = rotY = rotZ = 0;
+    lengths = restLengths(species, pose);
+    updateRotationUI();
+    saveStored();
+  }
   dragId = id;
   active = id;
   canvas.setPointerCapture(e.pointerId);
@@ -356,19 +378,17 @@ function onMove(e) {
   const { x, y } = pointerPos(e);
   pose = dragJoint(species, pose, lengths, dragId, x / view.w, y / view.h, limits);
   lengths = restLengths(species, pose);
+  basePose = clonePose(pose);
   saveStored();
   paint();
 }
 
 function onUp() {
+  if (!dragId) return;
   dragId = null;
   active = null;
-  // Сохраняем перетасканную позу как новую базу (обратный поворот, чтобы слайдеры XYZ продолжали работать)
-  basePose = rotatePose3D(pose, -rotX, -rotY, -rotZ);
-  rotX = 0;
-  rotY = 0;
-  rotZ = 0;
-  updateRotationUI();
+  basePose = clonePose(pose);
+  saveStored();
   paint();
 }
 
@@ -447,7 +467,6 @@ function attachListeners() {
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onUp);
-  canvas.addEventListener("pointerleave", onUp);
 }
 
 // ---------- Start ----------
