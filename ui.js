@@ -379,7 +379,8 @@ function onDown(e) {
   }
   // Commit the currently displayed pose before editing so no inverse Euler
   // rotation is needed when the user releases the pointer.
-  if (rotX !== 0 || rotY !== 0 || rotZ !== 0) {
+  const hadRotation = rotX !== 0 || rotY !== 0 || rotZ !== 0;
+  if (hadRotation) {
     // The rotated pose becomes the new neutral pose for subsequent joint limits.
     dragRestAngles = poseRestAngles(species, pose);
     basePose = clonePose(pose);
@@ -388,8 +389,9 @@ function onDown(e) {
     lengths = restLengths(species, pose);
     updateRotationUI();
     saveStored();
+  } else {
+    dragRestAngles = null;
   }
-  if (rotX === 0 && rotY === 0 && rotZ === 0) dragRestAngles = null;
   dragId = id;
   dragPointerId = e.pointerId;
   active = id;
