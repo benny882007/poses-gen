@@ -355,9 +355,17 @@ function pointerPos(e) {
 }
 
 function cancelDrag() {
+  const pointerId = dragPointerId;
   dragId = null;
   dragPointerId = null;
   active = null;
+  if (pointerId !== null) {
+    try {
+      if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+    } catch {
+      /* the browser may already have released capture */
+    }
+  }
 }
 
 function onDown(e) {
@@ -476,6 +484,7 @@ function attachListeners() {
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onUp);
+  canvas.addEventListener("lostpointercapture", onUp);
 }
 
 // ---------- Start ----------
