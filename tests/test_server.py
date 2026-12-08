@@ -98,7 +98,7 @@ class ServerTests(unittest.TestCase):
                 Request(f"{base}/README.md"),
                 Request(f"{base}/README.md", method="HEAD"),
             ):
-                with self.subTest(method=request.method):
+                with self.subTest(method=request.get_method()):
                     with self.assertRaises(HTTPError) as error:
                         urlopen(request, timeout=3)
                     self.assertEqual(error.exception.code, 404)
