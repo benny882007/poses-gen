@@ -60,7 +60,7 @@ const beastJoints = [
   J("rHoof", "Пр. лапа зад", "rHock", 25, 8, "leg", 0.012),
   J("lHip", "Лев. бедро", "pelvis", 70, 12, "leg", 0.03),
   J("lKnee", "Лев. колено", "lHip", 80, 6, "leg", 0.02),
-  J("lHock", "Лев. скакательный", "lKnee", 55, 8, "leg", 0.014, -1),
+  J("lHock", "Лев. скакательный", "lKnee", 55, 8, "leg", 0.014),
   J("lHoof", "Лев. лапа зад", "lHock", 25, 8, "leg", 0.012),
   J("tail1", "Хвост 1", "pelvis", 45, 20, "tail", 0.018),
   J("tail2", "Хвост 2", "tail1", 50, 15, "tail", 0.012),
@@ -212,7 +212,7 @@ export const SPECIES = [
         j.id === "rAnkle" ? { ...j, parent: "rHock" } : j.id === "lAnkle" ? { ...j, parent: "lHock" } : j
       ),
       J("rHock", "Пр. скакательный", "rKnee", 70, 8, "leg", 0.018),
-      J("lHock", "Лев. скакательный", "lKnee", 70, 8, "leg", 0.018),
+      J("lHock", "Лев. скакательный", "lKnee", 70, 8, "leg", 0.018, -1),
       J("tail1", "Хвост 1", "pelvis", 50, 18, "tail", 0.018),
       J("tail2", "Хвост 2", "tail1", 55, 14, "tail", 0.012),
       J("tail3", "Хвост 3", "tail2", 60, 12, "tail", 0.008),
