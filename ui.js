@@ -106,7 +106,9 @@ function loadStored() {
         ({ rotX, rotY, rotZ } = normalizeStoredRotation(data));
         pose = rotatePose3D(basePose, rotX, rotY, rotZ);
         lengths = restLengths(spec, pose);
-        presetId = species.presets[0].id;
+        presetId = spec.presets.some((preset) => preset.id === data.presetId)
+          ? data.presetId
+          : spec.presets[0].id;
       }
     }
     if (data.sizeId && SIZES.some((s) => s.id === data.sizeId)) {
@@ -140,7 +142,7 @@ function saveStored() {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ speciesId, pose: basePose, sizeId, limits, mannequin, labels, rotX, rotY, rotZ }),
+      JSON.stringify({ speciesId, presetId, pose: basePose, sizeId, limits, mannequin, labels, rotX, rotY, rotZ }),
     );
   } catch {
     /* ignore */
