@@ -38,10 +38,31 @@ POSE_STUDIO_HOST=0.0.0.0 POSE_STUDIO_PORT=8080 python3 server.py
 
 Запуск самого приложения по-прежнему не требует Node.js: используйте `index.html` или `python3 server.py`.
 
-Node.js 20+ нужен только для запуска регрессионных тестов разработчика:
+Node.js 20+ нужен только для запуска регрессионных тестов разработчика. Playwright используется исключительно в тестовой среде и не входит в пользовательский запуск.
+
+Установка dev-зависимостей:
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+Запуск тестов модели:
 
 ```bash
 npm test
 ```
 
-Тесты модели используют встроенный модуль `node:test`; сторонние npm-зависимости не требуются. Проверку HTTP-сервера можно выполнить отдельно командой `python3 -m unittest discover -s tests -p 'test_server.py'`.
+Браузерные проверки UI, localStorage, pointer-событий и экспорта:
+
+```bash
+npm run test:browser
+```
+
+Проверка HTTP-сервера:
+
+```bash
+python3 -m unittest discover -s tests -p 'test_server.py' -v
+```
+
+В CI браузерные тесты запускаются на Ubuntu 24.04 с Chromium. Для обычного использования приложения Node.js, npm и Playwright не нужны.
