@@ -116,3 +116,19 @@ test("rotatePose3D applies X then Y then Z and preserves 3D radius", () => {
   assert.ok(Number.isFinite(rotated.point.y));
   assert.ok(Number.isFinite(rotated.point.z));
 });
+
+
+test("flipping every built-in preset twice restores all joint coordinates", () => {
+  for (const species of SPECIES) {
+    for (const preset of species.presets) {
+      const twice = flipPose(species, flipPose(species, preset.pose));
+      for (const joint of species.joints) {
+        const original = preset.pose[joint.id];
+        const restored = twice[joint.id];
+        assert.ok(Math.abs(restored.x - original.x) < 1e-12, `${species.id}/${preset.id}/${joint.id}: x`);
+        assert.ok(Math.abs(restored.y - original.y) < 1e-12, `${species.id}/${preset.id}/${joint.id}: y`);
+        assert.ok(Math.abs(restored.z - (original.z ?? 0)) < 1e-12, `${species.id}/${preset.id}/${joint.id}: z`);
+      }
+    }
+  }
+});
