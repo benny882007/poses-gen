@@ -10,32 +10,30 @@ let browser;
 let baseUrl;
 
 before(async () => {
-  const script = [
-    "import server",
-    "httpd = server.make_server(port=0)",
-    "print(httpd.server_address[1], flush=True)",
-    "httpd.serve_forever()",
-  ].join("; ");
-  server = spawn("python3", ["-u", "-c", script], {
+  server = spawn("python3", ["-u", "server.py"], {
     cwd: process.cwd(),
+    env: { ...process.env, POSE_STUDIO_HOST: "127.0.0.1", POSE_STUDIO_PORT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const line = await new Promise((resolve, reject) => {
     let output = "";
-    const timeout = setTimeout(() => reject(new Error("Local server did not start")), 10000);
+    let errors = "";
+    const timeout = setTimeout(() => reject(new Error(\`Local server did not start. stderr: \${errors}\`)), 10000);
     server.stdout.setEncoding("utf8");
+    server.stderr.setEncoding("utf8");
     server.stdout.on("data", (chunk) => {
       output += chunk;
-      const match = output.match(/(?:^|\\n)(\\d+)\\r?\\n/);
+      const match = output.match(/http:\/\/127\.0\.0\.1:(\d+)\//);
       if (match) {
         clearTimeout(timeout);
         resolve(match[1]);
       }
     });
+    server.stderr.on("data", (chunk) => { errors += chunk; });
     server.once("error", reject);
-    server.once("exit", (code) => reject(new Error(`Local server exited before startup (code ${code})`)));
+    server.once("exit", (code) => reject(new Error(\`Local server exited before startup (code \${code}). stderr: \${errors}\`)));
   });
-  baseUrl = `http://127.0.0.1:${line}/`;
+  baseUrl = \`http://127.0.0.1:\${line}/\`;
   browser = await chromium.launch({ headless: true });
 });
 
