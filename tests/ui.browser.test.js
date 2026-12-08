@@ -99,6 +99,34 @@ test("malformed and non-object localStorage values do not break startup", async 
   }
 });
 
+test("failed localStorage writes show a one-time warning without blocking editing", async () => {
+  const { page, errors } = await newPage();
+  await page.addInitScript(() => {
+    window.__poseStorageWriteAttempts = 0;
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "pose-studio-v2") {
+        window.__poseStorageWriteAttempts += 1;
+        throw new Error("quota exceeded");
+      }
+      return originalSetItem.call(this, key, value);
+    };
+  });
+  await page.goto(baseUrl);
+
+  const speciesButtons = page.locator("#speciesBtns button");
+  await speciesButtons.nth(1).click();
+  const warning = "Не удалось сохранить изменения в браузере";
+  await page.waitForFunction((message) => document.querySelector("#status")?.textContent.includes(message), warning);
+  assert.match(await page.locator("#status").textContent(), /Экспортируй позу в JSON/);
+  assert.equal(await page.evaluate(() => window.__poseStorageWriteAttempts), 1);
+
+  await speciesButtons.nth(2).click();
+  assert.equal(await page.evaluate(() => window.__poseStorageWriteAttempts), 2);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("unavailable localStorage does not prevent the editor from starting", async () => {
   const { page, errors } = await newPage();
   await page.addInitScript(() => {
