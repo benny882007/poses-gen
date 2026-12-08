@@ -129,13 +129,23 @@ test("converter rejects malformed extra pose points without throwing or mutating
   assert.equal(JSON.stringify(species), before);
 });
 
-test("converter preserves valid unknown extra pose points exactly", () => {
+test("converter deeply preserves valid unknown extra pose points without sharing nested data", () => {
   const species = structuredClone(SPECIES[0]);
-  const extraPoint = { x: 0.73, y: 0.62, z: 0.19, source: "newer-editor", metadata: { revision: 3 } };
+  const extraPoint = {
+    x: 0.73,
+    y: 0.62,
+    z: 0.19,
+    source: "newer-editor",
+    metadata: { revision: 3, tags: ["forward-compatible"] },
+  };
   species.presets[0].pose.extensionTail = extraPoint;
   const result = convertLegacySpecies(species);
   assert.equal(result.valid, true);
   assert.deepEqual(result.poses[0].jointPositions.extensionTail, extraPoint);
+  assert.notEqual(result.poses[0].jointPositions.extensionTail, extraPoint);
+  assert.notEqual(result.poses[0].jointPositions.extensionTail.metadata, extraPoint.metadata);
+  result.poses[0].jointPositions.extensionTail.metadata.revision = 9;
+  result.poses[0].jointPositions.extensionTail.metadata.tags.push("converted");
   assert.deepEqual(species.presets[0].pose.extensionTail, extraPoint);
 });
 
