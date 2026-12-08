@@ -64,6 +64,7 @@ let rotX = 0;
 let rotY = 0;
 let rotZ = 0;
 let statusText = "Тяни сустав — кость держит длину, сгиб ограничен.";
+let storageWarningShown = false;
 let view = { w: 640, h: 640 };
 let dragId = null;
 let dragPointerId = null;
@@ -145,7 +146,10 @@ function saveStored() {
       JSON.stringify({ speciesId, presetId, pose: basePose, sizeId, limits, mannequin, labels, rotX, rotY, rotZ }),
     );
   } catch {
-    /* ignore */
+    if (!storageWarningShown) {
+      storageWarningShown = true;
+      setStatus("Не удалось сохранить изменения в браузере. Экспортируй позу в JSON, чтобы не потерять её.");
+    }
   }
 }
 
