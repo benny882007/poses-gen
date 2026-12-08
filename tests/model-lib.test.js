@@ -1008,3 +1008,23 @@ test("strict drag safely rejects a cyclic descendant topology", () => {
   assert.equal(result.status, "rejected");
   assert.equal(result.error.code, "invalid-topology");
 });
+
+
+test("strict drag rejects out-of-range neutral angles before wrapping", () => {
+  const species = {
+    joints: [
+      { id: "root" },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot", flex: 20, hyperext: 10 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0 },
+  };
+  const result = tryDragJoint(species, pose, "tip", 0.4, 0.7, true, { tip: 1e300 });
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "invalid-constraint");
+  assert.equal(result.pose, pose);
+});
