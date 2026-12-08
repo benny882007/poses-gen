@@ -534,3 +534,22 @@ test("applying a preset is one undoable operation", async () => {
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("reselecting the active species does not clear the current history", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  const human = SPECIES.find((item) => item.id === "human");
+  await page.locator("#rotZSlider").evaluate((el) => {
+    el.value = "25";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.equal(await page.locator("#btnUndo").isEnabled(), true);
+
+  await page.locator("#speciesBtns button").filter({ hasText: human.label }).click();
+  assert.equal(await page.locator("#btnUndo").isEnabled(), true);
+  await page.locator("#btnUndo").click();
+  assert.equal(await page.locator("#rotZSlider").inputValue(), "0");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
