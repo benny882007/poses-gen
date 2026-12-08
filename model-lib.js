@@ -86,7 +86,35 @@ function descendantIds(species, id) {
 }
 
 /** Move one joint. Children follow. Bone length stays. Optional angle limits. */
-export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
+/**
+ * Compute signed neutral angles for a pose that becomes a new editing baseline.
+ * Used after committing a 3D-rotated view before interactive dragging.
+ */
+export function poseRestAngles(species, poseMap) {
+  const byId = new Map(species.joints.map((joint) => [joint.id, joint]));
+  const angles = {};
+  for (const joint of species.joints) {
+    const pivot = byId.get(joint.parent);
+    if (!pivot?.parent) continue;
+    const grandparentPoint = poseMap[pivot.parent];
+    const pivotPoint = poseMap[pivot.id];
+    const childPoint = poseMap[joint.id];
+    if (!grandparentPoint || !pivotPoint || !childPoint) continue;
+    const incoming = Math.atan2(
+      pivotPoint.y - grandparentPoint.y,
+      pivotPoint.x - grandparentPoint.x,
+    );
+    const outgoing = Math.atan2(
+      childPoint.y - pivotPoint.y,
+      childPoint.x - pivotPoint.x,
+    );
+    angles[joint.id] = wrap(outgoing - incoming) *
+      (joint.bendSign === -1 ? -1 : 1) / RAD;
+  }
+  return angles;
+}
+
+export function dragJoint(species, poseMap, lengths, id, tx, ty, limits, restAngles = null) {
   const next = clonePose(poseMap);
   const joint = species.joints.find((j) => j.id === id);
   if (!joint || !next[id]) return next;
@@ -109,7 +137,7 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
       // several children (for example neck, left shoulder and right shoulder),
       // each with a different range and bend direction.
       const bendSign = joint.bendSign === -1 ? -1 : 1;
-      const restAngle = (joint.restAngle ?? 0) * RAD;
+      const restAngle = (restAngles?.[id] ?? joint.restAngle ?? 0) * RAD;
       const relativeDelta = wrap(delta * bendSign - restAngle);
       const minAngle = -(joint.hyperext ?? 0) * RAD;
       const maxAngle = (joint.flex ?? 180) * RAD;
