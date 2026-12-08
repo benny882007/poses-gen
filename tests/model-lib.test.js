@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, clonePose } from "../model-data.js";
-import { dragJoint, flipPose, nearest, normalizeStoredPose, poseJson, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
+import { dragJoint, flipPose, nearest, normalizeStoredPose, poseJson, poseRestAngles, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
 
 test("all built-in species presets define every required joint", () => {
   for (const species of SPECIES) {
@@ -394,6 +394,24 @@ test("poseJson preserves forward-compatible joints outside the current species s
     futureTail: { x: 128, y: 576, z: 0.4 },
     futureWing: { x: 409.6, y: 153.6, z: 0 },
   });
+});
+
+
+test("dragging from a committed 3D rotation uses that pose as the neutral limit baseline", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const rotated = rotatePose3D(species.presets[0].pose, 18, -32, 47);
+  const restAngles = poseRestAngles(species, rotated);
+  const lengths = restLengths(species, rotated);
+  const id = "rElbow";
+  const point = rotated[id];
+  const moved = dragJoint(
+    species, rotated, lengths, id, point.x, point.y, true, restAngles,
+  );
+  for (const jointId of ["rElbow", "rWrist"]) {
+    assert.ok(Math.abs(moved[jointId].x - rotated[jointId].x) < 1e-10, `${jointId}: x`);
+    assert.ok(Math.abs(moved[jointId].y - rotated[jointId].y) < 1e-10, `${jointId}: y`);
+    assert.ok(Math.abs(moved[jointId].z - rotated[jointId].z) < 1e-10, `${jointId}: z`);
+  }
 });
 
 test("poseJson exports the current rotated pose rather than the unrotated preset", () => {
