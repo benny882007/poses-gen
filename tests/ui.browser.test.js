@@ -258,6 +258,10 @@ test("pointer cancellation ends dragging and preserves the last committed pose",
   const afterFurtherMove = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).pose);
   assert.deepEqual(afterFurtherMove, afterCancel, "pointercancel must stop subsequent pose changes");
   await page.mouse.up();
+  await page.locator("#btnUndo").click();
+  const undone = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(undone.pose, SPECIES.find((item) => item.id === "human").presets[0].pose,
+    "pointercancel must commit the partial gesture as one undoable step");
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -550,6 +554,58 @@ test("reselecting the active species does not clear the current history", async 
   assert.equal(await page.locator("#btnUndo").isEnabled(), true);
   await page.locator("#btnUndo").click();
   assert.equal(await page.locator("#rotZSlider").inputValue(), "0");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+
+test("flip and rotation reset are separate undoable actions", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  const human = SPECIES.find((item) => item.id === "human");
+  const flipButton = page.locator("#presetBtns button").filter({ hasText: /^Отразить$/ });
+  await flipButton.click();
+  const flipped = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.notDeepEqual(flipped.pose, human.presets[0].pose);
+
+  await page.locator("#btnUndo").click();
+  const unflipped = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(unflipped.pose, human.presets[0].pose);
+  await page.locator("#btnRedo").click();
+  const redoneFlip = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(redoneFlip.pose, flipped.pose);
+
+  await page.locator("#rotZSlider").evaluate((el) => {
+    el.value = "35";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.locator("#presetBtns button").filter({ hasText: /^Сброс поворота$/ }).click();
+  assert.equal(await page.locator("#rotZSlider").inputValue(), "0");
+  await page.locator("#btnUndo").click();
+  assert.equal(await page.locator("#rotZSlider").inputValue(), "35");
+  await page.locator("#btnRedo").click();
+  assert.equal(await page.locator("#rotZSlider").inputValue(), "0");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("a new edit after undo clears the redo branch in the UI", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  const slider = page.locator("#rotZSlider");
+  await slider.evaluate((el) => {
+    el.value = "20";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.locator("#btnUndo").click();
+  assert.equal(await page.locator("#btnRedo").isEnabled(), true);
+
+  await slider.evaluate((el) => {
+    el.value = "-15";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.equal(await page.locator("#btnRedo").isEnabled(), false);
+  assert.equal(await slider.inputValue(), "-15");
   assert.deepEqual(errors, []);
   await page.close();
 });
