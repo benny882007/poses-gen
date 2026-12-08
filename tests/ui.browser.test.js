@@ -115,13 +115,17 @@ test("failed localStorage writes show a one-time warning without blocking editin
   await page.goto(baseUrl);
 
   const speciesButtons = page.locator("#speciesBtns button");
+  const firstSpeciesLabel = await speciesButtons.nth(1).innerText();
+  const secondSpeciesLabel = await speciesButtons.nth(2).innerText();
   await speciesButtons.nth(1).click();
+  assert.equal(await page.locator("#speciesBtns button.active").innerText(), firstSpeciesLabel);
   const warning = "Не удалось сохранить изменения в браузере";
   await page.waitForFunction((message) => document.querySelector("#status")?.textContent.includes(message), warning);
   assert.match(await page.locator("#status").textContent(), /Экспортируй позу в JSON/);
   assert.equal(await page.evaluate(() => window.__poseStorageWriteAttempts), 1);
 
   await speciesButtons.nth(2).click();
+  assert.equal(await page.locator("#speciesBtns button.active").innerText(), secondSpeciesLabel);
   assert.equal(await page.evaluate(() => window.__poseStorageWriteAttempts), 2);
   assert.deepEqual(errors, []);
   await page.close();
