@@ -863,7 +863,7 @@ test("strict drag skips hinge when rotated baseline has no defined neutral angle
   const pose = {
     root: { x: 0.2, y: 0.5, z: 0 },
     pivot: { x: 0.4, y: 0.5, z: 0 },
-    tip: { x: 0.4, y: 0.5, z: 0.2 },
+    tip: { x: 0.6, y: 0.5, z: 0.2 },
   };
   const result = tryDragJoint(species, pose, "tip", 0.4, 0.7, true, {});
   assert.equal(result.status, "applied");
@@ -880,9 +880,9 @@ test("strict drag rejects malformed points and non-fitting subtrees transactiona
     "invalid-pose-point");
 
   const oversized = {
-    root: { x: 0.5, y: 0.5, z: 0 },
-    tip: { x: 1.2, y: 0.5, z: 0 },
-    child: { x: 1.3, y: 0.5, z: 0 },
+    root: { x: 0.3, y: 0.5, z: 0 },
+    tip: { x: 0.5, y: 0.5, z: 0 },
+    child: { x: 1.5, y: 0.5, z: 0 },
   };
   const branched = {
     joints: [
