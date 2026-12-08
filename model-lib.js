@@ -1,6 +1,37 @@
 /* ========== MODEL-LIB — математика, инверсная кинематика, рендеринг ========== */
 import { KIND_COLOR, speciesById } from "./model-data.js";
 
+/**
+ * Restore a saved pose without discarding valid coordinates when a newer
+ * species definition adds joints. Missing or malformed joints use the
+ * reference preset; a wholly invalid/empty pose is rejected.
+ */
+export function normalizeStoredPose(species, candidate) {
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
+  const fallback = species.presets[0]?.pose ?? {};
+  const normalized = {};
+  let validPoints = 0;
+
+  for (const joint of species.joints) {
+    const point = candidate[joint.id];
+    if (
+      point && typeof point === "object" &&
+      Number.isFinite(point.x) && Number.isFinite(point.y) &&
+      (point.z === undefined || Number.isFinite(point.z))
+    ) {
+      normalized[joint.id] = { x: point.x, y: point.y, z: point.z ?? 0 };
+      validPoints += 1;
+    } else {
+      const base = fallback[joint.id];
+      if (!base) return null;
+      normalized[joint.id] = { x: base.x, y: base.y, z: base.z ?? 0 };
+    }
+  }
+
+  return validPoints > 0 ? normalized : null;
+}
+
+
 const RAD = Math.PI / 180;
 
 function wrap(a) {
