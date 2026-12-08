@@ -105,6 +105,12 @@ function validateLegacySpecies(species) {
     if (!Number.isFinite(joint.thick) || joint.thick <= 0) {
       errors.push(fail("INVALID_LEGACY_THICKNESS", path + ".thick", "Joint thickness must be positive and finite."));
     }
+    if (joint.flex != null && (!Number.isFinite(joint.flex) || joint.flex < 0)) {
+      errors.push(fail("INVALID_LEGACY_FLEXION", path + ".flex", "Flexion limit must be finite and non-negative when provided."));
+    }
+    if (joint.hyperext != null && (!Number.isFinite(joint.hyperext) || joint.hyperext < 0)) {
+      errors.push(fail("INVALID_LEGACY_HYPEREXTENSION", path + ".hyperext", "Hyperextension limit must be finite and non-negative when provided."));
+    }
     if (!Array.isArray(KIND_COLOR[joint.kind])) {
       errors.push(fail("UNKNOWN_LEGACY_KIND", path + ".kind", "Joint kind must have a registered color palette."));
     }
@@ -121,12 +127,20 @@ function validateLegacySpecies(species) {
     }
   }
 
+  const presetIds = new Set();
   for (let index = 0; index < species.presets.length; index += 1) {
     const preset = species.presets[index];
     const path = "$.presets[" + index + "]";
     if (!isRecord(preset) || typeof preset.id !== "string" || !preset.id.trim()) {
       errors.push(fail("INVALID_LEGACY_PRESET", path, "Preset must have a non-empty ID."));
       continue;
+    }
+    if (presetIds.has(preset.id)) {
+      errors.push(fail("DUPLICATE_LEGACY_PRESET", path + ".id", "Preset IDs must be unique within a species."));
+    }
+    presetIds.add(preset.id);
+    if (typeof preset.label !== "string" || !preset.label.trim()) {
+      errors.push(fail("INVALID_LEGACY_PRESET_LABEL", path + ".label", "Preset label must be a non-empty string."));
     }
     if (!isRecord(preset.pose)) {
       errors.push(fail("INVALID_LEGACY_POSE", path + ".pose", "Preset pose must be an object."));
@@ -210,7 +224,7 @@ export function convertLegacySpecies(species) {
       outgoingSegmentId: segmentIdForJoint(child.id),
       type: "hinge",
       minAngle: -(child.hyperext ?? 0),
-      maxAngle: child.flex ?? 18,
+      maxAngle: child.flex ?? 180,
       bendDirection: child.bendSign === -1 ? "negative" : "positive",
     });
   }
