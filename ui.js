@@ -438,10 +438,13 @@ function downloadJson() {
   const blob = new Blob([JSON.stringify(poseJson(species, pose, size.w, size.h), null, 2)], {
     type: "application/json",
   });
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
+  a.href = url;
   a.download = `${species.id}_pose.json`;
   a.click();
+  // Release the temporary object URL after the browser has started the download.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   setStatus("JSON скачан");
 }
 
