@@ -377,7 +377,6 @@ function onMove(e) {
   if (!dragId) return;
   const { x, y } = pointerPos(e);
   pose = dragJoint(species, pose, lengths, dragId, x / view.w, y / view.h, limits);
-  lengths = restLengths(species, pose);
   basePose = clonePose(pose);
   saveStored();
   paint();
