@@ -46,7 +46,10 @@ export function normalizeStoredPose(species, candidate) {
   // coordinates written by a newer version when it saves the project again.
   const knownIds = new Set(species.joints.map((joint) => joint.id));
   for (const [id, point] of Object.entries(candidate)) {
+    // These names have special meaning on ordinary objects and are not valid
+    // joint identifiers. Do not let untrusted stored keys alter the prototype.
     if (
+      id === "__proto__" || id === "constructor" || id === "prototype" ||
       knownIds.has(id) || !point || typeof point !== "object" ||
       !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
       (point.z !== undefined && !Number.isFinite(point.z))
