@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, KIND_COLOR } from "../model-data.js";
-import { flipPose } from "../model-lib.js";
+import { flipPose, tryPoseRestAngles } from "../model-lib.js";
 import { validateAnatomyDefinition } from "../anatomy-model.js";
 import { convertLegacySpecies } from "../legacy-anatomy-converter.js";
 
@@ -145,6 +145,8 @@ test("converter derives neutral angles from the reference pose with legacy signs
   for (const species of SPECIES) {
     const bundle = convertLegacySpecies(species);
     const reference = bundle.poses.find((pose) => pose.id === bundle.anatomy.referencePoseId);
+    const legacyRest = tryPoseRestAngles(species, reference.jointPositions);
+    assert.equal(legacyRest.error, null);
     const segments = new Map(bundle.anatomy.segments.map((segment) => [segment.id, segment]));
     for (const constraint of bundle.anatomy.constraints) {
       const incoming = segments.get(constraint.incomingSegmentId);
@@ -156,10 +158,8 @@ test("converter derives neutral angles from the reference pose with legacy signs
       const outgoingAngle = Math.atan2(c.y - p.y, c.x - p.x);
       const sign = constraint.bendDirection === "negative" ? -1 : 1;
       const migratedAngle = wrap(outgoingAngle - incomingAngle) * sign;
-      const legacyJoint = species.joints.find((joint) => joint.id === outgoing.toJointId);
-      const legacyAngle = wrap(outgoingAngle - incomingAngle) *
-        (legacyJoint.bendSign === -1 ? -1 : 1);
-      assert.ok(Math.abs(migratedAngle - legacyAngle) < 1e-12, species.id + ":" + legacyJoint.id);
+      const legacyAngle = legacyRest.angles[outgoing.toJointId] * Math.PI / 180;
+      assert.ok(Math.abs(wrap(migratedAngle - legacyAngle)) < 1e-12, species.id + ":" + outgoing.toJointId);
     }
   }
 });
