@@ -97,11 +97,6 @@ export function validateAnatomyDefinition(anatomy) {
     }
   }
 
-  const roots = joints.filter((joint) => isRecord(joint) && (joint.parentJointId === null || joint.parentJointId === undefined));
-  if (joints.length > 0 && roots.length !== 1) {
-    add("INVALID_ROOT_COUNT", "$.joints", "Expected exactly one root joint.");
-  }
-
   const incomingByJoint = new Map();
   const outgoingByJoint = new Map();
   for (let i = 0; i < segments.length; i += 1) {
@@ -141,6 +136,14 @@ export function validateAnatomyDefinition(anatomy) {
     add("INVALID_SEGMENT_COUNT", "$.segments", "A single-root tree must have exactly joints.length - 1 segments.");
   }
 
+  const roots = joints.filter((joint) =>
+    isRecord(joint) && isNonEmptyString(joint.id) && jointById.has(joint.id) &&
+    (incomingByJoint.get(joint.id) ?? 0) === 0
+  );
+  if (joints.length > 0 && roots.length !== 1) {
+    add("INVALID_ROOT_COUNT", "$.segments", "Expected exactly one joint without an incoming segment.");
+  }
+
   for (const joint of joints) {
     if (!isRecord(joint) || !isNonEmptyString(joint.id) || !jointById.has(joint.id)) continue;
     const incomingCount = incomingByJoint.get(joint.id) ?? 0;
@@ -152,25 +155,35 @@ export function validateAnatomyDefinition(anatomy) {
     }
   }
 
-  if (roots.length === 1 && isNonEmptyString(roots[0].id)) {
-    const visited = new Set();
-    const active = new Set();
-    const visit = (id) => {
-      if (active.has(id)) return false;
-      if (visited.has(id)) return true;
-      active.add(id);
-      for (const childId of outgoingByJoint.get(id) ?? []) {
-        if (!visit(childId)) return false;
-      }
-      active.delete(id);
-      visited.add(id);
-      return true;
-    };
-    const acyclic = visit(roots[0].id);
-    if (!acyclic) {
-      add("SEGMENT_CYCLE", "$.segments", "Segment graph must be acyclic.");
+  const visited = new Set();
+  const active = new Set();
+  let hasCycle = false;
+  const visit = (id) => {
+    if (active.has(id)) {
+      hasCycle = true;
+      return;
     }
-    if (visited.size !== jointById.size) {
+    if (visited.has(id)) return;
+    active.add(id);
+    for (const childId of outgoingByJoint.get(id) ?? []) visit(childId);
+    active.delete(id);
+    visited.add(id);
+  };
+  for (const id of jointById.keys()) visit(id);
+  if (hasCycle) {
+    add("SEGMENT_CYCLE", "$.segments", "Segment graph must be acyclic.");
+  }
+
+  if (roots.length === 1) {
+    const reachable = new Set();
+    const stack = [roots[0].id];
+    while (stack.length > 0) {
+      const id = stack.pop();
+      if (reachable.has(id)) continue;
+      reachable.add(id);
+      for (const childId of outgoingByJoint.get(id) ?? []) stack.push(childId);
+    }
+    if (reachable.size !== jointById.size) {
       add("DISCONNECTED_GRAPH", "$.segments", "All joints must be reachable from the root.");
     }
   }
