@@ -98,6 +98,9 @@ export function validateAnatomyDefinition(anatomy) {
         add("INVALID_OPTIONAL_STRING", path + "." + field, "Expected a non-empty string when provided.");
       }
     }
+    if (joint.visualProfileId !== undefined && !isNonEmptyString(joint.visualProfileId)) {
+      add("INVALID_OPTIONAL_STRING", path + ".visualProfileId", "Expected a non-empty string when provided.");
+    }
   }
 
   const incomingByJoint = new Map();
