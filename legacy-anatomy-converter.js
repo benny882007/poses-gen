@@ -28,17 +28,25 @@ function fail(code, path, message) {
   return { code, path, message };
 }
 
-function clonePoint(point) {
-  const copy = {};
-  for (const [key, value] of Object.entries(point)) {
+function cloneValue(value, seen = new WeakMap()) {
+  if (value === null || typeof value !== "object") return value;
+  if (seen.has(value)) return seen.get(value);
+
+  const copy = Array.isArray(value) ? [] : {};
+  seen.set(value, copy);
+  for (const [key, nested] of Object.entries(value)) {
     Object.defineProperty(copy, key, {
-      value,
+      value: cloneValue(nested, seen),
       enumerable: true,
       configurable: true,
       writable: true,
     });
   }
   return copy;
+}
+
+function clonePoint(point) {
+  return cloneValue(point);
 }
 
 function symmetryPairsFor(joints) {
