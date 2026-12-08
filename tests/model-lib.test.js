@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, clonePose } from "../model-data.js";
-import { dragJoint, flipPose, nearest, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
+import { dragJoint, flipPose, nearest, poseJson, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
 
 test("all built-in species presets define every required joint", () => {
   for (const species of SPECIES) {
@@ -61,6 +61,29 @@ test("clonePose preserves the depth coordinate", () => {
   const cloned = clonePose(source);
   assert.deepEqual(cloned.root, source.root);
   assert.notEqual(cloned.root, source.root);
+});
+
+test("poseJson exports every joint in pixel coordinates and preserves depth", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const preset = species.presets[0];
+  const width = 512;
+  const height = 768;
+  const exported = poseJson(species, preset.pose, width, height);
+
+  assert.equal(exported.species, species.id);
+  assert.equal(exported.width, width);
+  assert.equal(exported.height, height);
+  assert.equal(exported.joints.length, species.joints.length);
+
+  for (const joint of species.joints) {
+    const source = preset.pose[joint.id];
+    const output = exported.joints.find((item) => item.id === joint.id);
+    assert.ok(output, `missing exported joint ${joint.id}`);
+    assert.equal(output.parent, joint.parent);
+    assert.equal(output.x, source.x * width);
+    assert.equal(output.y, source.y * height);
+    assert.equal(output.z, source.z ?? 0);
+  }
 });
 
 test("dragging a root preserves depth for it and all descendants", () => {
