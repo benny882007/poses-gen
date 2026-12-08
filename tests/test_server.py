@@ -1,6 +1,9 @@
 import http.client
 import threading
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -141,6 +144,32 @@ class ServerTests(unittest.TestCase):
             else:
                 sentinel.write_bytes(previous)
 
+
+
+    def test_symlinked_application_asset_cannot_escape_project_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            project = base / "project"
+            project.mkdir()
+            outside = base / "outside.html"
+            outside.write_text("outside secret", encoding="utf-8")
+            (project / "index.html").symlink_to(outside)
+
+            with patch("server.DIR", project):
+                httpd = server.make_server(port=0)
+                thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+                try:
+                    thread.start()
+                    url = f"http://127.0.0.1:{httpd.server_address[1]}/index.html"
+                    for request in (Request(url), Request(url, method="HEAD")):
+                        with self.subTest(method=request.get_method()):
+                            with self.assertRaises(HTTPError) as error:
+                                urlopen(request, timeout=3)
+                            self.assertEqual(error.exception.code, 404)
+                finally:
+                    httpd.shutdown()
+                    httpd.server_close()
+                    thread.join(timeout=3)
 
 
 
