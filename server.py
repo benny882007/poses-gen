@@ -33,6 +33,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return str(NOT_FOUND)
         return str(translated)
 
+    def send_head(self):
+        # Validate the resolved target before SimpleHTTPRequestHandler can
+        # serve it. This also prevents a blocked request from accidentally
+        # exposing a real file at the old NOT_FOUND sentinel path.
+        translated = Path(super().translate_path(self.path)).resolve()
+        try:
+            relative = translated.relative_to(DIR)
+        except ValueError:
+            self.send_error(404, "File not found")
+            return None
+
+        if relative != Path(".") and relative.as_posix() not in ALLOWED_FILES:
+            self.send_error(404, "File not found")
+            return None
+        return super().send_head()
+
     def list_directory(self, path):
         self.send_error(403, "Directory listing is disabled")
         return None
