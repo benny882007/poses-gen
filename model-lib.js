@@ -9,10 +9,8 @@ import { KIND_COLOR, speciesById } from "./model-data.js";
 export function normalizeStoredRotation(data) {
   const source = data && typeof data === "object" && !Array.isArray(data) ? data : {};
   const wrapDegrees = (value) => {
-    let angle = Number.isFinite(value) ? value : 0;
-    while (angle > 180) angle -= 360;
-    while (angle < -180) angle += 360;
-    return angle;
+    const angle = Number.isFinite(value) ? value % 360 : 0;
+    return angle > 180 ? angle - 360 : angle < -180 ? angle + 360 : angle;
   };
   return {
     rotX: wrapDegrees(source.rotX),
