@@ -9,6 +9,7 @@ import {
   poseJson,
   nearest,
   normalizeStoredPose,
+  normalizeStoredRotation,
   poseRestAngles,
 } from "./model-lib.js";
 
@@ -102,11 +103,7 @@ function loadStored() {
         speciesId = data.speciesId;
         species = spec;
         basePose = restoredPose;
-        // Older saves used one Z-axis field named "rotation".
-        rotX = wrap180(Number.isFinite(data.rotX) ? data.rotX : 0);
-        rotY = wrap180(Number.isFinite(data.rotY) ? data.rotY : 0);
-        rotZ = wrap180(Number.isFinite(data.rotZ) ? data.rotZ :
-          (Number.isFinite(data.rotation) ? data.rotation : 0));
+        ({ rotX, rotY, rotZ } = normalizeStoredRotation(data));
         pose = rotatePose3D(basePose, rotX, rotY, rotZ);
         lengths = restLengths(spec, pose);
         presetId = species.presets[0].id;
