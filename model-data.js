@@ -2,8 +2,8 @@
 
 const RAD = Math.PI / 180;
 
-function J(id, label, parent, flex, hyperext, kind, thick) {
-  return { id, label, parent, flex, hyperext, kind, thick };
+function J(id, label, parent, flex, hyperext, kind, thick, bendSign = 1) {
+  return { id, label, parent, flex, hyperext, kind, thick, bendSign };
 }
 function pose(pairs) {
   const out = {};
@@ -16,15 +16,15 @@ const humanJoints = [
   J("neck", "Шея", "pelvis", 28, 8, "torso", 0.028),
   J("head", "Голова", "neck", 35, 10, "head", 0.04),
   J("nose", "Нос", "head", 25, 8, "snout", 0.012),
-  J("rShoulder", "Пр. плечо", "neck", 150, 15, "arm", 0.032),
-  J("rElbow", "Пр. локоть", "rShoulder", 150, 6, "arm", 0.024),
-  J("rWrist", "Пр. кисть", "rElbow", 70, 15, "arm", 0.016),
+  J("rShoulder", "Пр. плечо", "neck", 150, 15, "arm", 0.032, -1),
+  J("rElbow", "Пр. локоть", "rShoulder", 150, 6, "arm", 0.024, -1),
+  J("rWrist", "Пр. кисть", "rElbow", 70, 15, "arm", 0.016, -1),
   J("lShoulder", "Лев. плечо", "neck", 150, 15, "arm", 0.032),
   J("lElbow", "Лев. локоть", "lShoulder", 150, 6, "arm", 0.024),
   J("lWrist", "Лев. кисть", "lElbow", 70, 15, "arm", 0.016),
-  J("rHip", "Пр. бедро", "pelvis", 120, 12, "leg", 0.034),
-  J("rKnee", "Пр. колено", "rHip", 150, 4, "leg", 0.026),
-  J("rAnkle", "Пр. стопа", "rKnee", 50, 20, "leg", 0.016),
+  J("rHip", "Пр. бедро", "pelvis", 120, 12, "leg", 0.034, -1),
+  J("rKnee", "Пр. колено", "rHip", 150, 4, "leg", 0.026, -1),
+  J("rAnkle", "Пр. стопа", "rKnee", 50, 20, "leg", 0.016, -1),
   J("lHip", "Лев. бедро", "pelvis", 120, 12, "leg", 0.034),
   J("lKnee", "Лев. колено", "lHip", 150, 4, "leg", 0.026),
   J("lAnkle", "Лев. стопа", "lKnee", 50, 20, "leg", 0.016),
@@ -452,7 +452,11 @@ export const SPECIES = [
     label: "Фея",
     blurb: "Крупная голова, тонкие руки, крылья",
     joints: [
-      ...humanJoints.map((j) => ({ ...j, thick: j.thick * 0.72 })),
+      ...humanJoints.map((j) => ({
+        ...j,
+        thick: j.thick * 0.72,
+        ...(j.id === "rWrist" ? { bendSign: 1 } : j.id === "lWrist" ? { bendSign: -1 } : {}),
+      })),
       J("rWing", "Пр. крыло", "neck", 120, 20, "wing", 0.01),
       J("rWingTip", "Пр. кончик", "rWing", 40, 15, "wing", 0.006),
       J("lWing", "Лев. крыло", "neck", 120, 20, "wing", 0.01),
