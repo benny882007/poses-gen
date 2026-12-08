@@ -110,7 +110,7 @@ test("stored-pose normalization preserves old joints and fills newly added joint
   assert.deepEqual(restored.rShoulder, {
     x: fallback.rShoulder.x, y: fallback.rShoulder.y, z: 0,
   });
-  assert.equal(Object.hasOwn(restored, "removedFromCurrentSchema"), false);
+  assert.deepEqual(restored.removedFromCurrentSchema, { x: 99, y: 99, z: 0 });
 });
 
 test("stored-pose normalization rejects empty or wholly invalid poses", () => {
