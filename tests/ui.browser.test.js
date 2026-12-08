@@ -99,7 +99,7 @@ test("malformed and non-object localStorage values do not break startup", async 
   }
 });
 
-test("failed localStorage writes show a one-time warning without blocking editing", async () => {
+test("failed localStorage writes show a persistent warning without blocking editing", async () => {
   const { page, errors } = await newPage();
   await page.addInitScript(() => {
     window.__poseStorageWriteAttempts = 0;
@@ -119,7 +119,7 @@ test("failed localStorage writes show a one-time warning without blocking editin
   const secondSpeciesLabel = await speciesButtons.nth(2).innerText();
   await speciesButtons.nth(1).click();
   assert.equal(await page.locator("#speciesBtns button.active").innerText(), firstSpeciesLabel);
-  const warning = "Не удалось сохранить изменения в браузере";
+  const warning = "не удалось сохранить изменения в браузере";
   await page.waitForFunction((message) => document.querySelector("#status")?.textContent.includes(message), warning);
   assert.match(await page.locator("#status").textContent(), /Экспортируй позу в JSON/);
   assert.equal(await page.evaluate(() => window.__poseStorageWriteAttempts), 1);
