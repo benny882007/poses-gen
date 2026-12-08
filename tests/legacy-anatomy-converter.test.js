@@ -120,8 +120,8 @@ test("converter reports undefined reference hinge directions instead of substitu
 
 test("converter rejects missing reference coordinates and does not mutate input", () => {
   const species = structuredClone(SPECIES[0]);
-  const before = JSON.stringify(species);
   delete species.presets[0].pose.head;
+  const before = JSON.stringify(species);
   const result = convertLegacySpecies(species);
   assert.equal(result.valid, false);
   assert.ok(result.errors.some((error) => error.code === "MISSING_OR_INVALID_POSE_POINT"));
