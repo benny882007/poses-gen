@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test tests/model-lib.test.js",
     "test:browser": "node --test tests/ui.browser.test.js"
   },
   "engines": {
