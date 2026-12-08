@@ -78,6 +78,28 @@ test("dragging a joint preserves its 3D bone length when depth differs", () => {
   assert.ok(Math.abs(restLengths(species, moved).child - lengths.child) < 1e-10);
 });
 
+test("dragging a root near the canvas edge moves its chain rigidly", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null, flex: 0 },
+      { id: "child", parent: "root", flex: 180 },
+      { id: "tip", parent: "child", flex: 180 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.7, y: 0.4, z: 0 },
+    child: { x: 0.86, y: 0.4, z: 0 },
+    tip: { x: 0.94, y: 0.4, z: 0 },
+  };
+  const lengths = restLengths(species, pose);
+  const moved = dragJoint(species, pose, lengths, "root", 0.95, 0.4, false);
+
+  assert.ok(moved.root.x < 0.95, "the requested move is limited by the chain boundary");
+  assert.ok(Math.abs(restLengths(species, moved).child - lengths.child) < 1e-10);
+  assert.ok(Math.abs(restLengths(species, moved).tip - lengths.tip) < 1e-10);
+  assert.ok(moved.tip.x <= 0.98);
+});
+
 test("flipPose mirrors X while preserving depth", () => {
   const species = { joints: [{ id: "root", parent: null }] };
   const flipped = flipPose(species, { root: { x: 0.2, y: 0.4, z: 0.75 } });
