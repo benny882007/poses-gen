@@ -56,6 +56,44 @@ test("all species have a valid acyclic joint tree and consistent references", ()
   }
 });
 
+test("all species define finite edge rest angles from their reference presets", () => {
+  for (const species of SPECIES) {
+    const preset = species.presets[0];
+    const byId = new Map(species.joints.map((joint) => [joint.id, joint]));
+    for (const joint of species.joints) {
+      assert.ok(Number.isFinite(joint.restAngle), `${species.id}/${joint.id}: missing rest angle`);
+      const pivot = byId.get(joint.parent);
+      if (!pivot?.parent) continue;
+      const grandparentPoint = preset.pose[pivot.parent];
+      const pivotPoint = preset.pose[pivot.id];
+      const childPoint = preset.pose[joint.id];
+      const incoming = Math.atan2(pivotPoint.y - grandparentPoint.y, pivotPoint.x - grandparentPoint.x);
+      const outgoing = Math.atan2(childPoint.y - pivotPoint.y, childPoint.x - pivotPoint.x);
+      let delta = outgoing - incoming;
+      while (delta > Math.PI) delta -= 2 * Math.PI;
+      while (delta < -Math.PI) delta += 2 * Math.PI;
+      const expected = delta * 180 / Math.PI * (joint.bendSign ?? 1);
+      assert.ok(Math.abs(joint.restAngle - expected) < 1e-10,
+        `${species.id}/${joint.id}: rest angle does not match reference pose`);
+    }
+  }
+});
+
+test("dragging a joint to its reference-pose position does not clamp it", () => {
+  for (const species of SPECIES) {
+    const referencePose = species.presets[0].pose;
+    const lengths = restLengths(species, referencePose);
+    for (const joint of species.joints) {
+      const point = referencePose[joint.id];
+      const moved = dragJoint(species, referencePose, lengths, joint.id, point.x, point.y, true);
+      assert.ok(Math.abs(moved[joint.id].x - point.x) < 1e-10,
+        `${species.id}/${joint.id}: reference X changed`);
+      assert.ok(Math.abs(moved[joint.id].y - point.y) < 1e-10,
+        `${species.id}/${joint.id}: reference Y changed`);
+    }
+  }
+});
+
 test("clonePose preserves the depth coordinate", () => {
   const source = { root: { x: 0.2, y: 0.3, z: 0.7 } };
   const cloned = clonePose(source);
@@ -201,13 +239,17 @@ test("bendSign mirrors flexion direction without swapping flex and hyperextensio
   assert.ok(Math.abs(angle - Math.PI / 18) < 1e-10);
 });
 
-test("human right-side joints declare the mirrored flexion direction", () => {
+test("human mirrored limb edges declare their flexion directions", () => {
   const human = SPECIES.find((item) => item.id === "human");
-  for (const id of ["rShoulder", "rElbow", "rWrist", "rHip", "rKnee", "rAnkle"]) {
-    assert.equal(human.joints.find((joint) => joint.id === id).bendSign, -1, id);
-  }
-  for (const id of ["lShoulder", "lElbow", "lWrist", "lHip", "lKnee", "lAnkle"]) {
-    assert.equal(human.joints.find((joint) => joint.id === id).bendSign, 1, id);
+  const expected = {
+    rShoulder: -1, lShoulder: 1,
+    rElbow: 1, lElbow: -1,
+    rWrist: -1, lWrist: 1,
+    rKnee: 1, lKnee: -1,
+    rAnkle: -1, lAnkle: 1,
+  };
+  for (const [id, bendSign] of Object.entries(expected)) {
+    assert.equal(human.joints.find((joint) => joint.id === id).bendSign, bendSign, id);
   }
 });
 
@@ -227,13 +269,13 @@ test("human arm and leg presets respect their edge-specific signed limits", () =
       let delta = outgoing - incoming;
       while (delta > Math.PI) delta -= 2 * Math.PI;
       while (delta < -Math.PI) delta += 2 * Math.PI;
-      const signed = delta * (joint.bendSign ?? 1);
+      const signed = delta * (joint.bendSign ?? 1) - (joint.restAngle ?? 0) * Math.PI / 180;
       const flex = (joint.flex ?? 180) * Math.PI / 180;
       const hyperext = (joint.hyperext ?? 0) * Math.PI / 180;
       assert.ok(signed >= -hyperext - 1e-10,
-        `${preset.id}/${joint.id}: ${signed * 180 / Math.PI}° exceeds hyperextension`);
+        `${preset.id}/${joint.id}: ${signed * 180 / Math.PI}° exceeds hyperextension from rest`);
       assert.ok(signed <= flex + 1e-10,
-        `${preset.id}/${joint.id}: ${signed * 180 / Math.PI}° exceeds flexion`);
+        `${preset.id}/${joint.id}: ${signed * 180 / Math.PI}° exceeds flexion from rest`);
     }
   }
 });
