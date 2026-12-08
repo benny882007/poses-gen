@@ -38,7 +38,7 @@ def main():
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
-            print("\\nОстановлено")
+            print("\nОстановлено")
 
 
 if __name__ == "__main__":
