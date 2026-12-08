@@ -2,7 +2,6 @@
 import { SPECIES, speciesById, clonePose, KIND_COLOR } from "./model-data.js";
 import {
   restLengths,
-  dragJoint,
   flipPose,
   rotatePose3D,
   renderPose,
