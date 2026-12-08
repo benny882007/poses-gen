@@ -366,6 +366,14 @@ function onDown(e) {
   const { x, y } = pointerPos(e);
   const id = nearest(speciesId, pose, x, y, view.w, view.h);
   if (!id) return;
+  // Acquire capture before mutating drag state. Some browsers can reject
+  // capture if the pointer has already been canceled or is no longer active.
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    setStatus("Не удалось захватить указатель — попробуй ещё раз.");
+    return;
+  }
   // Commit the currently displayed pose before editing so no inverse Euler
   // rotation is needed when the user releases the pointer.
   if (rotX !== 0 || rotY !== 0 || rotZ !== 0) {
@@ -379,7 +387,6 @@ function onDown(e) {
   dragId = id;
   dragPointerId = e.pointerId;
   active = id;
-  canvas.setPointerCapture(e.pointerId);
   paint();
 }
 
