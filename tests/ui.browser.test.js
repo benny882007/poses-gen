@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chromium } from "playwright";
+import { SPECIES } from "../model-data.js";
 
 let server;
 let browser;
@@ -114,6 +115,35 @@ test("rotation survives reload and JSON export contains current pose metadata", 
   assert.equal(data.species, "human");
   assert.equal(data.width, 768);
   assert.ok(Array.isArray(data.joints));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+
+test("focus loss ends pointer dragging and prevents further pose mutations", async () => {
+  const { page, errors } = await newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(baseUrl);
+  const human = SPECIES.find((item) => item.id === "human");
+  const root = human.presets[0].pose.pelvis;
+  const point = await page.locator("#canvas").evaluate((canvas, joint) => {
+    const rect = canvas.getBoundingClientRect();
+    const width = Number.parseFloat(canvas.style.width);
+    const height = Number.parseFloat(canvas.style.height);
+    return { x: rect.left + joint.x * width, y: rect.top + joint.y * height };
+  }, root);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 24, point.y + 16);
+  const movedPose = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).pose);
+  assert.notDeepEqual(movedPose.pelvis, root, "drag should update the root joint");
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  const poseAfterBlur = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).pose);
+  await page.mouse.move(point.x + 52, point.y + 38);
+  const poseAfterFurtherMove = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).pose);
+  assert.deepEqual(poseAfterFurtherMove, poseAfterBlur, "movement after blur must not keep dragging");
+  await page.mouse.up();
   assert.deepEqual(errors, []);
   await page.close();
 });
