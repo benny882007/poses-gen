@@ -661,47 +661,50 @@ test("rest-angle normalization preserves the legacy +180 and -180 boundary signs
   assert.equal(negativeBoundary.tip, -180);
 });
 
-test("dragging across the angle wrap boundary keeps the small signed delta", () => {
-  const species = {
-    joints: [
-      { id: "root", parent: null },
-      { id: "pivot", parent: "root" },
-      { id: "tip", parent: "pivot", flex: 5, hyperext: 5, bendSign: 1 },
-    ],
-  };
+test("dragging across the angle wrap boundary keeps the small signed delta for both bend directions", () => {
   const cases = [
     { rest: 179, target: -179, expected: -179 },
     { rest: -179, target: 179, expected: 179 },
   ];
 
-  for (const item of cases) {
-    const restRadians = item.rest * Math.PI / 180;
-    const pose = {
-      root: { x: 0.2, y: 0.5, z: 0 },
-      pivot: { x: 0.4, y: 0.5, z: 0 },
-      tip: {
-        x: 0.4 + 0.2 * Math.cos(restRadians),
-        y: 0.5 + 0.2 * Math.sin(restRadians),
-        z: 0,
-      },
+  for (const bendSign of [1, -1]) {
+    const species = {
+      joints: [
+        { id: "root", parent: null },
+        { id: "pivot", parent: "root" },
+        { id: "tip", parent: "pivot", flex: 5, hyperext: 5, bendSign },
+      ],
     };
-    const targetRadians = item.target * Math.PI / 180;
-    const moved = dragJoint(
-      species,
-      pose,
-      restLengths(species, pose),
-      "tip",
-      0.4 + 0.2 * Math.cos(targetRadians),
-      0.5 + 0.2 * Math.sin(targetRadians),
-      true,
-      { tip: item.rest },
-    );
-    const actual = Math.atan2(
-      moved.tip.y - moved.pivot.y,
-      moved.tip.x - moved.pivot.x,
-    ) * 180 / Math.PI;
-    assert.ok(Math.abs(actual - item.expected) < 1e-8,
-      `rest ${item.rest}°, target ${item.target}°: got ${actual}°`);
+
+    for (const item of cases) {
+      const restRadians = item.rest * Math.PI / 180;
+      const pose = {
+        root: { x: 0.2, y: 0.5, z: 0 },
+        pivot: { x: 0.4, y: 0.5, z: 0 },
+        tip: {
+          x: 0.4 + 0.2 * Math.cos(restRadians),
+          y: 0.5 + 0.2 * Math.sin(restRadians),
+          z: 0,
+        },
+      };
+      const targetRadians = item.target * Math.PI / 180;
+      const moved = dragJoint(
+        species,
+        pose,
+        restLengths(species, pose),
+        "tip",
+        0.4 + 0.2 * Math.cos(targetRadians),
+        0.5 + 0.2 * Math.sin(targetRadians),
+        true,
+        { tip: item.rest * bendSign },
+      );
+      const actual = Math.atan2(
+        moved.tip.y - moved.pivot.y,
+        moved.tip.x - moved.pivot.x,
+      ) * 180 / Math.PI;
+      assert.ok(Math.abs(actual - item.expected) < 1e-8,
+        `bendSign ${bendSign}, rest ${item.rest}°, target ${item.target}°: got ${actual}°`);
+    }
   }
 });
 
