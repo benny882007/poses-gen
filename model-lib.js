@@ -425,8 +425,9 @@ export function tryDragJoint(
           if (neutralAngle !== undefined) {
             const flex = joint.flex ?? 180;
             const hyperext = joint.hyperext ?? 0;
-            if (!Number.isFinite(neutralAngle) || !Number.isFinite(flex) ||
-                !Number.isFinite(hyperext) || flex < 0 || hyperext < 0) {
+            if (!Number.isFinite(neutralAngle) || Math.abs(neutralAngle) > Math.PI ||
+                !Number.isFinite(flex) || !Number.isFinite(hyperext) ||
+                flex < 0 || hyperext < 0) {
               return rejected("invalid-constraint", "hinge angle and limits must be finite and non-negative", warnings);
             }
             const bendSign = joint.bendSign === -1 ? -1 : 1;
