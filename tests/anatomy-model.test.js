@@ -85,6 +85,7 @@ test("validator rejects multiple roots, missing incoming edges, and disconnected
   const codes = validateAnatomyDefinition(anatomy).errors.map((error) => error.code);
   assert.ok(codes.includes("INVALID_ROOT_COUNT"));
   assert.ok(codes.includes("INVALID_SEGMENT_COUNT"));
+  assert.ok(codes.includes("DISCONNECTED_GRAPH"));
 });
 
 test("validator rejects segment cycles", () => {
@@ -96,7 +97,7 @@ test("validator rejects segment cycles", () => {
   });
   const codes = validateAnatomyDefinition(anatomy).errors.map((error) => error.code);
   assert.ok(codes.includes("INVALID_SEGMENT_COUNT"));
-  assert.ok(codes.includes("ROOT_HAS_INCOMING_SEGMENT"));
+  assert.ok(codes.includes("INVALID_ROOT_COUNT"));
   assert.ok(codes.includes("SEGMENT_CYCLE"));
 });
 
@@ -143,4 +144,32 @@ test("validator does not mutate valid or invalid input", () => {
   Object.freeze(anatomy.joints);
   Object.freeze(anatomy.segments);
   assert.equal(validateAnatomyDefinition(anatomy).valid, true);
+});
+
+test("validator detects a disconnected cycle even when the main tree has one root", () => {
+  const anatomy = validAnatomy();
+  anatomy.joints.push(
+    { id: "island-a", label: "Island A" },
+    { id: "island-b", label: "Island B" },
+  );
+  anatomy.segments.push(
+    { id: "island-ab", fromJointId: "island-a", toJointId: "island-b" },
+    { id: "island-ba", fromJointId: "island-b", toJointId: "island-a" },
+  );
+  const codes = validateAnatomyDefinition(anatomy).errors.map((error) => error.code);
+  assert.ok(codes.includes("SEGMENT_CYCLE"));
+  assert.ok(codes.includes("DISCONNECTED_GRAPH"));
+});
+
+test("validator rejects invalid optional anatomy fields and segment lengths", () => {
+  const anatomy = validAnatomy();
+  anatomy.joints[1].side = "middle";
+  anatomy.segments[0].length = Infinity;
+  anatomy.segments[1].role = "";
+  anatomy.constraints[0].type = "ball";
+  const codes = validateAnatomyDefinition(anatomy).errors.map((error) => error.code);
+  assert.ok(codes.includes("INVALID_SIDE"));
+  assert.ok(codes.includes("INVALID_SEGMENT_LENGTH"));
+  assert.ok(codes.includes("INVALID_OPTIONAL_STRING"));
+  assert.ok(codes.includes("INVALID_CONSTRAINT_TYPE"));
 });
