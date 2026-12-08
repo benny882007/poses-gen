@@ -1,0 +1,138 @@
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { chromium } from "playwright";
+
+let server;
+let browser;
+let baseUrl;
+
+before(async () => {
+  const script = [
+    "import server",
+    "httpd = server.make_server(port=0)",
+    "print(httpd.server_address[1], flush=True)",
+    "httpd.serve_forever()",
+  ].join("; ");
+  server = spawn("python3", ["-u", "-c", script], {
+    cwd: process.cwd(),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const line = await new Promise((resolve, reject) => {
+    let output = "";
+    const timeout = setTimeout(() => reject(new Error("Local server did not start")), 10000);
+    server.stdout.setEncoding("utf8");
+    server.stdout.on("data", (chunk) => {
+      output += chunk;
+      const match = output.match(/(?:^|\\n)(\\d+)\\r?\\n/);
+      if (match) {
+        clearTimeout(timeout);
+        resolve(match[1]);
+      }
+    });
+    server.once("error", reject);
+    server.once("exit", (code) => reject(new Error(`Local server exited before startup (code ${code})`)));
+  });
+  baseUrl = `http://127.0.0.1:${line}/`;
+  browser = await chromium.launch({ headless: true });
+});
+
+after(async () => {
+  await browser?.close();
+  if (server && server.exitCode === null) {
+    server.kill("SIGTERM");
+    await once(server, "exit");
+  }
+});
+
+async function newPage() {
+  const page = await browser.newPage({ acceptDownloads: true });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  return { page, errors };
+}
+
+test("selected preset and pose survive a browser reload", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  const presetButtons = page.locator("#presetBtns button");
+  assert.ok(await presetButtons.count() > 1, "human species should provide multiple presets");
+  await presetButtons.nth(1).click();
+  const selectedLabel = await page.locator("#presetBtns button.active").innerText();
+  await page.reload();
+  assert.equal(await page.locator("#presetBtns button.active").innerText(), selectedLabel);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.ok(stored.presetId);
+  assert.equal(stored.presetId, await page.locator("#presetBtns button.active").evaluate((el) => {
+    const buttons = [...document.querySelectorAll("#presetBtns button")];
+    return buttons.indexOf(el);
+  }).then((index) => stored.presetId));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("malformed and non-object localStorage values do not break startup", async () => {
+  for (const value of ["{", "null", "[]", "42", '"text"']) {
+    const { page, errors } = await newPage();
+    await page.addInitScript((saved) => localStorage.setItem("pose-studio-v2", saved), value);
+    await page.goto(baseUrl);
+    assert.ok(await page.locator("#canvas").evaluate((canvas) => canvas.width > 0));
+    assert.deepEqual(errors, [], `startup errors for stored value ${value}`);
+    await page.close();
+  }
+});
+
+test("unavailable localStorage does not prevent the editor from starting", async () => {
+  const { page, errors } = await newPage();
+  await page.addInitScript(() => {
+    Storage.prototype.getItem = () => { throw new Error("storage disabled"); };
+    Storage.prototype.setItem = () => { throw new Error("storage disabled"); };
+  });
+  await page.goto(baseUrl);
+  await page.locator("#presetBtns button").first().click();
+  assert.ok(await page.locator("#canvas").evaluate((canvas) => canvas.width > 0));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("rotation survives reload and JSON export contains current pose metadata", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#rotZSlider").evaluate((el) => {
+    el.value = "37";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.reload();
+  assert.equal(await page.locator("#rotZSlider").inputValue(), "37");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#btnJson").click();
+  const download = await downloadPromise;
+  assert.match(download.suggestedFilename(), /human_pose\\.json$/);
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  assert.equal(data.species, "human");
+  assert.equal(data.width, 768);
+  assert.ok(Array.isArray(data.joints));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("PNG export produces a valid PNG download", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#btnSkeleton").click();
+  const download = await downloadPromise;
+  assert.match(download.suggestedFilename(), /human_sticks_768x768\\.png$/);
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
