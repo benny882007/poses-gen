@@ -333,6 +333,27 @@ test("dragon mirrored arms and wings and fairy wings use mirrored flexion signs"
   }
 });
 
+
+test("mirrored digitigrade legs and mermaid fin lobes use opposite flexion signs", () => {
+  const cases = {
+    anthro: { rHock: 1, lHock: -1 },
+    hybrid: { rHock: 1, lHock: -1 },
+    dragon: {
+      rKnee: 1, lKnee: -1,
+      rHock: 1, lHock: -1,
+      rAnkle: 1, lAnkle: -1,
+    },
+    mermaid: { finL: 1, finR: -1 },
+  };
+  for (const [speciesId, expected] of Object.entries(cases)) {
+    const species = SPECIES.find((item) => item.id === speciesId);
+    for (const [id, sign] of Object.entries(expected)) {
+      assert.equal(species.joints.find((joint) => joint.id === id)?.bendSign, sign,
+        `${speciesId}/${id}: mirrored flexion direction`);
+    }
+  }
+});
+
 test("human arm and leg presets respect their edge-specific signed limits", () => {
   const human = SPECIES.find((item) => item.id === "human");
   const joints = new Map(human.joints.map((joint) => [joint.id, joint]));
