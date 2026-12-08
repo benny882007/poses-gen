@@ -153,6 +153,14 @@ function validateLegacySpecies(species) {
         errors.push(fail("MISSING_OR_INVALID_POSE_POINT", path + ".pose." + joint.id, "Every legacy joint needs finite x/y and optional finite z coordinates."));
       }
     }
+    const knownJointIds = new Set(species.joints.map((joint) => joint.id));
+    for (const [jointId, point] of Object.entries(preset.pose)) {
+      if (knownJointIds.has(jointId)) continue;
+      if (!isRecord(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+          (point.z !== undefined && !Number.isFinite(point.z))) {
+        errors.push(fail("INVALID_EXTRA_POSE_POINT", path + ".pose." + jointId, "Extra pose points must preserve finite x/y and optional finite z coordinates."));
+      }
+    }
   }
 
   return errors;
