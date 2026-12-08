@@ -546,7 +546,7 @@ test("reselecting the active species does not clear the current history", async 
   });
   assert.equal(await page.locator("#btnUndo").isEnabled(), true);
 
-  await page.locator("#speciesBtns button").filter({ hasText: human.label }).click();
+  await page.getByRole("button", { name: human.label, exact: true }).click();
   assert.equal(await page.locator("#btnUndo").isEnabled(), true);
   await page.locator("#btnUndo").click();
   assert.equal(await page.locator("#rotZSlider").inputValue(), "0");
