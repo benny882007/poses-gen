@@ -77,8 +77,10 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
   let dx = next[id].x - old.x;
   let dy = next[id].y - old.y;
 
-  // Translate the whole descendant chain as one rigid group. Clamping each
-  // joint separately would shorten bones when any descendant reaches an edge.
+  // Start from the original group position, then apply one shared translation.
+  next[id] = { ...next[id], x: old.x, y: old.y };
+
+  // Clamping each joint separately would shorten bones at canvas boundaries.
   const minDx = Math.max(...movedIds.map((jointId) => 0.02 - next[jointId].x));
   const maxDx = Math.min(...movedIds.map((jointId) => 0.98 - next[jointId].x));
   const minDy = Math.max(...movedIds.map((jointId) => 0.02 - next[jointId].y));
