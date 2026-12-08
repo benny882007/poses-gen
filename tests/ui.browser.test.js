@@ -105,7 +105,7 @@ test("rotation survives reload and JSON export contains current pose metadata", 
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#btnJson").click();
   const download = await downloadPromise;
-  assert.match(download.suggestedFilename(), /human_pose\\.json$/);
+  assert.match(download.suggestedFilename(), /human_pose\.json$/);
   const stream = await download.createReadStream();
   const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
@@ -152,7 +152,7 @@ test("PNG export produces a valid PNG download", async () => {
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#btnSkeleton").click();
   const download = await downloadPromise;
-  assert.match(download.suggestedFilename(), /human_sticks_768x768\\.png$/);
+  assert.match(download.suggestedFilename(), /human_sticks_768x768\.png$/);
   const stream = await download.createReadStream();
   const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
