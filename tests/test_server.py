@@ -1,7 +1,7 @@
 import threading
 import unittest
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import server
 
@@ -83,6 +83,34 @@ class ServerTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
             thread.join(timeout=3)
+
+
+    def test_blocked_paths_return_404_even_if_legacy_sentinel_exists(self):
+        sentinel = server.NOT_FOUND
+        previous = sentinel.read_bytes() if sentinel.exists() else None
+        sentinel.write_text("must never be served", encoding="utf-8")
+        httpd = server.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        try:
+            thread.start()
+            base = f"http://127.0.0.1:{httpd.server_address[1]}"
+            for request in (
+                Request(f"{base}/README.md"),
+                Request(f"{base}/README.md", method="HEAD"),
+            ):
+                with self.subTest(method=request.method):
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(request, timeout=3)
+                    self.assertEqual(error.exception.code, 404)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=3)
+            if previous is None:
+                sentinel.unlink(missing_ok=True)
+            else:
+                sentinel.write_bytes(previous)
+
 
 
 
