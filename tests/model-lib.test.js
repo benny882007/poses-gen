@@ -149,6 +149,33 @@ test("human right-side joints declare the mirrored flexion direction", () => {
   }
 });
 
+test("human arm and leg presets respect their edge-specific signed limits", () => {
+  const human = SPECIES.find((item) => item.id === "human");
+  const joints = new Map(human.joints.map((joint) => [joint.id, joint]));
+  for (const preset of human.presets) {
+    for (const joint of human.joints) {
+      if (!["arm", "leg"].includes(joint.kind) || !joint.parent) continue;
+      const pivot = joints.get(joint.parent);
+      if (!pivot?.parent) continue;
+      const grandparentPoint = preset.pose[pivot.parent];
+      const pivotPoint = preset.pose[pivot.id];
+      const childPoint = preset.pose[joint.id];
+      const incoming = Math.atan2(pivotPoint.y - grandparentPoint.y, pivotPoint.x - grandparentPoint.x);
+      const outgoing = Math.atan2(childPoint.y - pivotPoint.y, childPoint.x - pivotPoint.x);
+      let delta = outgoing - incoming;
+      while (delta > Math.PI) delta -= 2 * Math.PI;
+      while (delta < -Math.PI) delta += 2 * Math.PI;
+      const signed = delta * (joint.bendSign ?? 1);
+      const flex = (joint.flex ?? 180) * Math.PI / 180;
+      const hyperext = (joint.hyperext ?? 0) * Math.PI / 180;
+      assert.ok(signed >= -hyperext - 1e-10,
+        `${preset.id}/${joint.id}: ${signed * 180 / Math.PI}° exceeds hyperextension`);
+      assert.ok(signed <= flex + 1e-10,
+        `${preset.id}/${joint.id}: ${signed * 180 / Math.PI}° exceeds flexion`);
+    }
+  }
+});
+
 test("dragging a root near the canvas edge moves its chain rigidly", () => {
   const species = {
     joints: [
