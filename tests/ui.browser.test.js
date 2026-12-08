@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chromium } from "playwright";
 import { SPECIES } from "../model-data.js";
+import { nearest, projectJoint, rotatePose3D } from "../model-lib.js";
 
 let server;
 let browser;
@@ -314,6 +315,74 @@ test("PNG export produces a valid PNG download", async () => {
   for await (const chunk of stream) chunks.push(chunk);
   const bytes = Buffer.concat(chunks);
   assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+
+test("rejected drag after a 3D rotation does not commit the rotation or alter storage", async () => {
+  const { page, errors } = await newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(baseUrl);
+  const human = SPECIES.find((item) => item.id === "human");
+  await page.locator("#rotXSlider").evaluate((el) => {
+    el.value = "-90";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  const rotated = rotatePose3D(human.presets[0].pose, -90, 0, 0);
+  const canvas = page.locator("#canvas");
+  const dimensions = await canvas.evaluate((el) => ({
+    width: Number.parseFloat(el.style.width),
+    height: Number.parseFloat(el.style.height),
+  }));
+  const projected = projectJoint(rotated.head, dimensions.width, dimensions.height);
+  assert.equal(nearest("human", rotated, projected.x, projected.y, dimensions.width, dimensions.height), "head");
+
+  const rect = await canvas.boundingBox();
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  await page.mouse.move(rect.x + projected.x, rect.y + projected.y);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + projected.x + 24, rect.y + projected.y + 18);
+  await page.mouse.up();
+
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(after, before, "a rejected first move must not persist the rotated pose");
+  assert.equal(await page.locator("#rotXSlider").inputValue(), "-90");
+  assert.match(await page.locator("#status").textContent(), /Сегмент нельзя переместить/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("successful drag after a 3D rotation commits rotation and movement together", async () => {
+  const { page, errors } = await newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(baseUrl);
+  const human = SPECIES.find((item) => item.id === "human");
+  await page.locator("#rotXSlider").evaluate((el) => {
+    el.value = "-90";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  const rotated = rotatePose3D(human.presets[0].pose, -90, 0, 0);
+  const canvas = page.locator("#canvas");
+  const dimensions = await canvas.evaluate((el) => ({
+    width: Number.parseFloat(el.style.width),
+    height: Number.parseFloat(el.style.height),
+  }));
+  const projected = projectJoint(rotated.pelvis, dimensions.width, dimensions.height);
+  assert.equal(nearest("human", rotated, projected.x, projected.y, dimensions.width, dimensions.height), "pelvis");
+
+  const rect = await canvas.boundingBox();
+  await page.mouse.move(rect.x + projected.x, rect.y + projected.y);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + projected.x + 24, rect.y + projected.y + 16);
+  await page.mouse.up();
+
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(saved.rotX, 0, "rotation is committed only after a successful drag");
+  assert.notDeepEqual(saved.pose.pelvis, human.presets[0].pose.pelvis);
+  assert.equal(await page.locator("#rotXSlider").inputValue(), "0");
   assert.deepEqual(errors, []);
   await page.close();
 });
