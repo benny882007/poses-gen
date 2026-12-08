@@ -17,6 +17,45 @@ test("all built-in species presets define every required joint", () => {
   }
 });
 
+test("all species have a valid acyclic joint tree and consistent references", () => {
+  for (const species of SPECIES) {
+    const ids = new Set(species.joints.map((joint) => joint.id));
+    assert.equal(ids.size, species.joints.length, `${species.id}: duplicate joint IDs`);
+    assert.equal(species.joints.filter((joint) => !joint.parent).length, 1,
+      `${species.id}: expected exactly one root`);
+
+    for (const joint of species.joints) {
+      if (joint.parent) assert.ok(ids.has(joint.parent),
+        `${species.id}/${joint.id}: missing parent ${joint.parent}`);
+      assert.ok(Number.isFinite(joint.flex) && joint.flex >= 0,
+        `${species.id}/${joint.id}: invalid flex`);
+      assert.ok(Number.isFinite(joint.hyperext) && joint.hyperext >= 0,
+        `${species.id}/${joint.id}: invalid hyperextension`);
+      assert.ok(joint.bendSign === 1 || joint.bendSign === -1,
+        `${species.id}/${joint.id}: bendSign must be +1 or -1`);
+
+      const seen = new Set([joint.id]);
+      let parentId = joint.parent;
+      while (parentId) {
+        assert.ok(!seen.has(parentId), `${species.id}/${joint.id}: parent cycle at ${parentId}`);
+        seen.add(parentId);
+        parentId = species.joints.find((item) => item.id === parentId)?.parent ?? null;
+      }
+    }
+
+    for (const preset of species.presets) {
+      for (const id of Object.keys(preset.pose)) {
+        assert.ok(ids.has(id), `${species.id}/${preset.id}: unknown pose joint ${id}`);
+      }
+    }
+    for (const membrane of species.membranes) {
+      for (const id of membrane) {
+        assert.ok(ids.has(id), `${species.id}: membrane references unknown joint ${id}`);
+      }
+    }
+  }
+});
+
 test("clonePose preserves the depth coordinate", () => {
   const source = { root: { x: 0.2, y: 0.3, z: 0.7 } };
   const cloned = clonePose(source);
