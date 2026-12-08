@@ -9,6 +9,7 @@ import {
   poseJson,
   nearest,
   normalizeStoredPose,
+  poseRestAngles,
 } from "./model-lib.js";
 
 const STORAGE_KEY = "pose-studio-v2";
@@ -65,6 +66,7 @@ let statusText = "Тяни сустав — кость держит длину, 
 let view = { w: 640, h: 640 };
 let dragId = null;
 let dragPointerId = null;
+let dragRestAngles = null;
 
 let canvas = els.canvas;
 let ctx = canvas.getContext("2d");
@@ -351,6 +353,7 @@ function cancelDrag() {
   const pointerId = dragPointerId;
   dragId = null;
   dragPointerId = null;
+  dragRestAngles = null;
   active = null;
   if (pointerId !== null) {
     try {
@@ -377,6 +380,8 @@ function onDown(e) {
   // Commit the currently displayed pose before editing so no inverse Euler
   // rotation is needed when the user releases the pointer.
   if (rotX !== 0 || rotY !== 0 || rotZ !== 0) {
+    // The rotated pose becomes the new neutral pose for subsequent joint limits.
+    dragRestAngles = poseRestAngles(species, pose);
     basePose = clonePose(pose);
     pose = basePose;
     rotX = rotY = rotZ = 0;
@@ -384,6 +389,7 @@ function onDown(e) {
     updateRotationUI();
     saveStored();
   }
+  if (rotX === 0 && rotY === 0 && rotZ === 0) dragRestAngles = null;
   dragId = id;
   dragPointerId = e.pointerId;
   active = id;
@@ -393,7 +399,7 @@ function onDown(e) {
 function onMove(e) {
   if (!dragId || e.pointerId !== dragPointerId) return;
   const { x, y } = pointerPos(e);
-  pose = dragJoint(species, pose, lengths, dragId, x / view.w, y / view.h, limits);
+  pose = dragJoint(species, pose, lengths, dragId, x / view.w, y / view.h, limits, dragRestAngles);
   basePose = clonePose(pose);
   saveStored();
   paint();
@@ -403,6 +409,7 @@ function onUp(e) {
   if (!dragId || e.pointerId !== dragPointerId) return;
   dragId = null;
   dragPointerId = null;
+  dragRestAngles = null;
   active = null;
   basePose = clonePose(pose);
   saveStored();
