@@ -70,6 +70,44 @@ test("selected preset and pose survive a browser reload", async () => {
 });
 
 
+test("unknown extra pose joints survive storage normalization, edits, and reload", async () => {
+  const { page, errors } = await newPage();
+  const human = SPECIES.find((item) => item.id === "human");
+  const extraPoint = { x: 0.73, y: 0.62, z: 0.19 };
+  const saved = {
+    speciesId: "human",
+    presetId: human.presets[0].id,
+    pose: { ...human.presets[0].pose, extensionTail: extraPoint },
+    sizeId: "768",
+    limits: true,
+    mannequin: true,
+    labels: false,
+    rotX: 0,
+    rotY: 0,
+    rotZ: 0,
+  };
+  await page.addInitScript((value) => {
+    localStorage.setItem("pose-studio-v2", JSON.stringify(value));
+  }, saved);
+  await page.goto(baseUrl);
+  const initial = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(initial.pose.extensionTail, extraPoint);
+
+  await page.locator("#presetBtns button").filter({ hasText: /^Отразить$/ }).click();
+  const edited = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(edited.pose.extensionTail, {
+    x: 1 - extraPoint.x,
+    y: extraPoint.y,
+    z: extraPoint.z,
+  });
+
+  await page.reload();
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(restored.pose.extensionTail, edited.pose.extensionTail);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("selected species survives a browser reload", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
