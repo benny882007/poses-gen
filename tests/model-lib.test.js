@@ -578,3 +578,25 @@ test("flipPose swaps every built-in mirrored joint pair", () => {
     }
   }
 });
+
+test("stored-pose normalization ignores prototype-sensitive unknown joint keys", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const candidate = JSON.parse(JSON.stringify({
+    pelvis: { x: 0.25, y: 0.75 },
+    constructor: { x: 0.1, y: 0.2 },
+    prototype: { x: 0.3, y: 0.4 },
+  }));
+  Object.defineProperty(candidate, "__proto__", {
+    value: { polluted: true, x: 0.5, y: 0.5 },
+    enumerable: true,
+    configurable: true,
+  });
+
+  const restored = normalizeStoredPose(species, candidate);
+  assert.ok(restored);
+  assert.equal(Object.getPrototypeOf(restored), Object.prototype);
+  assert.equal(Object.hasOwn(restored, "__proto__"), false);
+  assert.equal(Object.hasOwn(restored, "constructor"), false);
+  assert.equal(Object.hasOwn(restored, "prototype"), false);
+  assert.equal({}.polluted, undefined);
+});
