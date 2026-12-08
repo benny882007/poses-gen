@@ -499,7 +499,7 @@ export function speciesById(id) {
 
 export function clonePose(poseMap) {
   const next = {};
-  for (const [k, v] of Object.entries(poseMap)) next[k] = { x: v.x, y: v.y };
+  for (const [k, v] of Object.entries(poseMap)) next[k] = { x: v.x, y: v.y, z: v.z ?? 0 };
   return next;
 }
 
