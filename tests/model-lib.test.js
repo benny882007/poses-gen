@@ -190,3 +190,42 @@ test("flipping every built-in preset twice restores all joint coordinates", () =
     }
   }
 });
+
+
+test("flipPose swaps every built-in mirrored joint pair", () => {
+  for (const species of SPECIES) {
+    const ids = new Set(species.joints.map((joint) => joint.id));
+    const pairs = [];
+    for (const id of ids) {
+      if (id.startsWith("r") && ids.has("l" + id.slice(1))) {
+        pairs.push([id, "l" + id.slice(1)]);
+      }
+    }
+    for (const [rightPrefix, leftPrefix] of [["fr", "fl"], ["rr", "rl"]]) {
+      for (const id of ids) {
+        if (id.startsWith(rightPrefix)) {
+          const other = leftPrefix + id.slice(rightPrefix.length);
+          if (ids.has(other)) pairs.push([id, other]);
+        }
+      }
+    }
+    if (ids.has("finL") && ids.has("finR")) pairs.push(["finL", "finR"]);
+
+    for (const preset of species.presets) {
+      const flipped = flipPose(species, preset.pose);
+      for (const [a, b] of pairs) {
+        const originalA = preset.pose[a];
+        const originalB = preset.pose[b];
+        assert.ok(originalA && originalB, `${species.id}/${preset.id}: missing pair ${a}/${b}`);
+        assert.ok(Math.abs(flipped[a].x - (1 - originalB.x)) < 1e-12,
+          `${species.id}/${preset.id}/${a}: mirrored X must come from ${b}`);
+        assert.equal(flipped[a].y, originalB.y,
+          `${species.id}/${preset.id}/${a}: Y must come from ${b}`);
+        assert.equal(flipped[a].z ?? 0, originalB.z ?? 0,
+          `${species.id}/${preset.id}/${a}: Z must come from ${b}`);
+        assert.ok(Math.abs(flipped[b].x - (1 - originalA.x)) < 1e-12,
+          `${species.id}/${preset.id}/${b}: mirrored X must come from ${a}`);
+      }
+    }
+  }
+});
