@@ -119,6 +119,16 @@ test("converter reports undefined reference hinge directions instead of substitu
   assert.ok(result.warnings.some((warning) => warning.code === "UNDEFINED_REFERENCE_ANGLE" && warning.jointId === "head"));
 });
 
+test("converter rejects malformed extra pose points without throwing or mutating input", () => {
+  const species = structuredClone(SPECIES[0]);
+  species.presets[0].pose.extensionJoint = null;
+  const before = JSON.stringify(species);
+  const result = convertLegacySpecies(species);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => error.code === "INVALID_EXTRA_POSE_POINT"));
+  assert.equal(JSON.stringify(species), before);
+});
+
 test("converter rejects missing reference coordinates and does not mutate input", () => {
   const species = structuredClone(SPECIES[0]);
   delete species.presets[0].pose.head;
