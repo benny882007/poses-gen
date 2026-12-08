@@ -1,5 +1,6 @@
 /* ========== UI — приложение Pose Studio (vanilla JS) ========== */
 import { SPECIES, speciesById, clonePose, KIND_COLOR } from "./model-data.js";
+import { createHistory } from "./history.js";
 import {
   restLengths,
   flipPose,
@@ -45,6 +46,8 @@ const els = {
   canvas: document.getElementById("canvas"),
   status: document.getElementById("status"),
   stage: document.getElementById("stage"),
+  btnUndo: document.getElementById("btnUndo"),
+  btnRedo: document.getElementById("btnRedo"),
 };
 
 // ---------- State ----------
@@ -70,6 +73,8 @@ let dragId = null;
 let dragPointerId = null;
 let dragRestAngles = null;
 let dragChanged = false;
+let editorHistory = null;
+let historyGroupActive = false;
 
 let canvas = els.canvas;
 let ctx = canvas.getContext("2d");
@@ -78,6 +83,7 @@ let wrapRef = els.stage;
 // ---------- Init ----------
 function init() {
   loadStored();
+  resetEditorHistory();
   renderSpecies();
   renderPresets();
   updateSizeSelect();
@@ -154,6 +160,87 @@ function saveStored() {
   }
 }
 
+function currentEditorSnapshot() {
+  return {
+    speciesId,
+    presetId,
+    pose: clonePose(basePose),
+    rotX,
+    rotY,
+    rotZ,
+  };
+}
+
+function updateHistoryUI() {
+  if (!editorHistory) return;
+  els.btnUndo.disabled = !editorHistory.canUndo;
+  els.btnRedo.disabled = !editorHistory.canRedo;
+  els.btnUndo.textContent = editorHistory.canUndo
+    ? `↶ Отменить (${editorHistory.undoCount})`
+    : "↶ Отменить";
+  els.btnRedo.textContent = editorHistory.canRedo
+    ? `↷ Повторить (${editorHistory.redoCount})`
+    : "↷ Повторить";
+}
+
+function resetEditorHistory() {
+  const snapshot = currentEditorSnapshot();
+  if (editorHistory) editorHistory.reset(snapshot);
+  else editorHistory = createHistory(snapshot);
+  historyGroupActive = false;
+  updateHistoryUI();
+}
+
+function recordEditorHistory() {
+  if (!editorHistory) return false;
+  const recorded = editorHistory.record(currentEditorSnapshot());
+  updateHistoryUI();
+  return recorded;
+}
+
+function beginHistoryGroup() {
+  if (editorHistory) historyGroupActive = true;
+}
+
+function finishHistoryGroup() {
+  if (!historyGroupActive) return;
+  historyGroupActive = false;
+  recordEditorHistory();
+}
+
+function restoreEditorSnapshot(snapshot, message) {
+  if (!snapshot || snapshot.speciesId !== speciesId) return false;
+  presetId = snapshot.presetId ?? species.presets[0].id;
+  basePose = clonePose(snapshot.pose);
+  rotX = snapshot.rotX;
+  rotY = snapshot.rotY;
+  rotZ = snapshot.rotZ;
+  pose = rotatePose3D(basePose, rotX, rotY, rotZ);
+  lengths = restLengths(species, pose);
+  renderPresets();
+  updateRotationUI();
+  saveStored();
+  paint();
+  setStatus(message);
+  updateHistoryUI();
+  return true;
+}
+
+function undoEditor() {
+  finishHistoryGroup();
+  const snapshot = editorHistory?.undo();
+  if (snapshot) restoreEditorSnapshot(snapshot, "Последнее действие отменено.");
+  updateHistoryUI();
+}
+
+function redoEditor() {
+  finishHistoryGroup();
+  const snapshot = editorHistory?.redo();
+  if (snapshot) restoreEditorSnapshot(snapshot, "Действие повторено.");
+  updateHistoryUI();
+}
+
+
 function wrap180(a) {
   while (a > 180) a -= 360;
   while (a < -180) a += 360;
@@ -170,6 +257,7 @@ function setRotation(x, y, z) {
   updateRotationUI();
   saveStored();
   paint();
+  if (!historyGroupActive) recordEditorHistory();
 }
 
 function updateRotationUI() {
@@ -188,6 +276,8 @@ function updateRotationUI() {
 }
 
 function resetRotation() {
+  finishHistoryGroup();
+  finishActiveDrag();
   rotX = 0;
   rotY = 0;
   rotZ = 0;
@@ -197,6 +287,7 @@ function resetRotation() {
   updateRotationUI();
   saveStored();
   paint();
+  recordEditorHistory();
 }
 
 // ---------- Render UI ----------
@@ -228,6 +319,8 @@ function renderPresets() {
   flipBtn.type = "button";
   flipBtn.textContent = "Отразить";
   flipBtn.addEventListener("click", () => {
+    finishHistoryGroup();
+    finishActiveDrag();
     // Commit the reflected, currently visible pose as the new base pose.
     // This keeps persistence correct even when a 3D rotation was active.
     basePose = clonePose(flipPose(species, pose));
@@ -238,6 +331,7 @@ function renderPresets() {
     setStatus("Отражено");
     saveStored();
     paint();
+    recordEditorHistory();
   });
   els.presetBtns.appendChild(flipBtn);
 
@@ -283,7 +377,8 @@ function setStatus(text) {
 
 // ---------- Species / preset ----------
 function loadSpecies(id) {
-  cancelDrag();
+  finishHistoryGroup();
+  finishActiveDrag();
   const spec = speciesById(id);
   const preset = spec.presets[0];
   speciesId = id;
@@ -301,11 +396,13 @@ function loadSpecies(id) {
   renderPresets();
   updateRotationUI();
   saveStored();
+  resetEditorHistory();
   paint();
 }
 
 function loadPreset(id) {
-  cancelDrag();
+  finishHistoryGroup();
+  finishActiveDrag();
   const preset = species.presets.find((p) => p.id === id) ?? species.presets[0];
   presetId = preset.id;
   basePose = clonePose(preset.pose);
@@ -320,6 +417,7 @@ function loadPreset(id) {
   updateRotationUI();
   saveStored();
   paint();
+  recordEditorHistory();
 }
 
 // ---------- Canvas fit ----------
@@ -371,15 +469,20 @@ function cancelDrag() {
   }
 }
 
-function cancelActiveDrag() {
+function finishActiveDrag() {
   if (dragId === null) return;
   const changed = dragChanged;
   cancelDrag();
   if (changed) {
     basePose = clonePose(pose);
     saveStored();
+    recordEditorHistory();
   }
   paint();
+}
+
+function cancelActiveDrag() {
+  finishActiveDrag();
 }
 
 function dragResultMessage(result) {
@@ -482,6 +585,7 @@ function onUp(e) {
   if (changed) {
     basePose = clonePose(pose);
     saveStored();
+    recordEditorHistory();
   }
   paint();
 }
@@ -564,6 +668,18 @@ function attachListeners() {
   els.btnMannequin.addEventListener("click", () => downloadPng(true));
   els.btnSkeleton.addEventListener("click", () => downloadPng(false));
   els.btnJson.addEventListener("click", downloadJson);
+  els.btnUndo.addEventListener("click", undoEditor);
+  els.btnRedo.addEventListener("click", redoEditor);
+  for (const slider of [els.rotXSlider, els.rotYSlider, els.rotZSlider]) {
+    if (!slider) continue;
+    slider.addEventListener("pointerdown", beginHistoryGroup);
+    slider.addEventListener("keydown", beginHistoryGroup);
+    slider.addEventListener("pointerup", finishHistoryGroup);
+    slider.addEventListener("pointercancel", finishHistoryGroup);
+    slider.addEventListener("keyup", finishHistoryGroup);
+    slider.addEventListener("change", finishHistoryGroup);
+    slider.addEventListener("blur", finishHistoryGroup);
+  }
   if (els.rotXSlider) {
     els.rotXSlider.addEventListener("input", (e) => setRotation(Number(e.target.value), rotY, rotZ));
   }
