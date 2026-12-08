@@ -604,13 +604,12 @@ test("stored-pose normalization ignores prototype-sensitive unknown joint keys",
 });
 
 test("species have independent joint definition objects", () => {
-  const seen = new Map();
+  const seen = new Set();
   for (const species of SPECIES) {
     for (const joint of species.joints) {
-      const previous = seen.get(joint.id);
-      assert.notEqual(previous, joint,
+      assert.equal(seen.has(joint), false,
         `${species.id}/${joint.id}: joint definition is shared with another species`);
-      seen.set(joint.id, joint);
+      seen.add(joint);
     }
   }
 });
