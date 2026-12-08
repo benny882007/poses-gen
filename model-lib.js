@@ -62,11 +62,13 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
       const g = next[parentDef.parent];
       const pang = Math.atan2(p.y - g.y, p.x - g.x);
       const delta = wrap(ang - pang);
-      // Limits belong to the pivot (parentDef), not the child being moved.
-      // Positive flex and negative hyperextension are distinct directions.
-      const minAngle = -(parentDef.hyperext ?? 0) * RAD;
-      const maxAngle = (parentDef.flex ?? 180) * RAD;
-      const limitedDelta = clamp(delta, minAngle, maxAngle);
+      // Flexion limits belong to this outgoing joint/edge. A pivot may have
+      // several children (for example neck, left shoulder and right shoulder),
+      // each with a different range and bend direction.
+      const bendSign = joint.bendSign === -1 ? -1 : 1;
+      const minAngle = -(joint.hyperext ?? 0) * RAD;
+      const maxAngle = (joint.flex ?? 180) * RAD;
+      const limitedDelta = clamp(delta * bendSign, minAngle, maxAngle) * bendSign;
       ang = pang + limitedDelta;
     }
     next[id] = {
