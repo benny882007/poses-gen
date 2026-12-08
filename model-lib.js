@@ -54,7 +54,10 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
     const p = next[joint.parent];
     const parentDef = species.joints.find((j) => j.id === joint.parent);
     let ang = Math.atan2(ty - p.y, tx - p.x);
-    const len = lengths[id] || 0.08;
+    const length3D = lengths[id] || 0.08;
+    const depthDelta = (next[id].z ?? 0) - (p.z ?? 0);
+    // Keep the full 3D bone length while choosing a direction in the XY plane.
+    const len = Math.sqrt(Math.max(0, length3D * length3D - depthDelta * depthDelta));
     if (limits && parentDef && parentDef.parent && next[parentDef.parent]) {
       const g = next[parentDef.parent];
       const pang = Math.atan2(p.y - g.y, p.x - g.x);
