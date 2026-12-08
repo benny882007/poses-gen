@@ -135,3 +135,64 @@ test("converter rejects a species without a reference preset", () => {
   assert.equal(result.valid, false);
   assert.ok(result.errors.some((error) => error.code === "MISSING_REFERENCE_PRESET"));
 });
+
+test("converter derives neutral angles from the reference pose with legacy signs", () => {
+  const wrap = (angle) => {
+    while (angle > Math.PI) angle -= Math.PI * 2;
+    while (angle < -Math.PI) angle += Math.PI * 2;
+    return angle;
+  };
+  for (const species of SPECIES) {
+    const bundle = convertLegacySpecies(species);
+    const reference = bundle.poses.find((pose) => pose.id === bundle.anatomy.referencePoseId);
+    const segments = new Map(bundle.anatomy.segments.map((segment) => [segment.id, segment]));
+    for (const constraint of bundle.anatomy.constraints) {
+      const incoming = segments.get(constraint.incomingSegmentId);
+      const outgoing = segments.get(constraint.outgoingSegmentId);
+      const g = reference.jointPositions[incoming.fromJointId];
+      const p = reference.jointPositions[constraint.pivotJointId];
+      const c = reference.jointPositions[outgoing.toJointId];
+      const incomingAngle = Math.atan2(p.y - g.y, p.x - g.x);
+      const outgoingAngle = Math.atan2(c.y - p.y, c.x - p.x);
+      const sign = constraint.bendDirection === "negative" ? -1 : 1;
+      const migratedAngle = wrap(outgoingAngle - incomingAngle) * sign;
+      const legacyJoint = species.joints.find((joint) => joint.id === outgoing.toJointId);
+      const legacyAngle = wrap(outgoingAngle - incomingAngle) *
+        (legacyJoint.bendSign === -1 ? -1 : 1);
+      assert.ok(Math.abs(migratedAngle - legacyAngle) < 1e-12, species.id + ":" + legacyJoint.id);
+    }
+  }
+});
+
+test("converter applies the exact legacy fallback for absent angle limits", () => {
+  const species = structuredClone(SPECIES[0]);
+  delete species.joints.find((joint) => joint.id === "head").flex;
+  delete species.joints.find((joint) => joint.id === "head").hyperext;
+  const result = convertLegacySpecies(species);
+  assert.equal(result.valid, true);
+  const constraint = result.anatomy.constraints.find((item) => item.id === "constraint:head");
+  assert.equal(constraint.maxAngle, 180);
+  assert.equal(constraint.minAngle, 0);
+});
+
+test("converter rejects duplicate preset IDs and invalid legacy angle limits", () => {
+  const duplicate = structuredClone(SPECIES[0]);
+  duplicate.presets[1].id = duplicate.presets[0].id;
+  assert.ok(convertLegacySpecies(duplicate).errors.some((error) => error.code === "DUPLICATE_LEGACY_PRESET"));
+
+  const negativeFlex = structuredClone(SPECIES[0]);
+  negativeFlex.joints.find((joint) => joint.id === "head").flex = -1;
+  assert.ok(convertLegacySpecies(negativeFlex).errors.some((error) => error.code === "INVALID_LEGACY_FLEXION"));
+
+  const negativeHyperextension = structuredClone(SPECIES[0]);
+  negativeHyperextension.joints.find((joint) => joint.id === "head").hyperext = -1;
+  assert.ok(convertLegacySpecies(negativeHyperextension).errors.some((error) => error.code === "INVALID_LEGACY_HYPEREXTENSION"));
+});
+
+test("converter rejects presets without labels", () => {
+  const species = structuredClone(SPECIES[0]);
+  delete species.presets[0].label;
+  const result = convertLegacySpecies(species);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => error.code === "INVALID_LEGACY_PRESET_LABEL"));
+});
