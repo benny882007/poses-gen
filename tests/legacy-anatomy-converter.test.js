@@ -66,7 +66,7 @@ test("converter preserves edge-specific constraint semantics and signed ranges",
         type: "hinge",
         referenceFrame: "pose-xy",
         minAngle: -(child.hyperext ?? 0),
-        maxAngle: child.flex ?? 18,
+        maxAngle: child.flex ?? 180,
         bendDirection: child.bendSign === -1 ? "negative" : "positive",
       });
     }
