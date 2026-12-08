@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, clonePose } from "../model-data.js";
-import { dragJoint, flipPose, nearest, normalizeStoredPose, normalizeStoredRotation, poseJson, poseRestAngles, projectJoint, restLengths, rotatePose3D, tryDragJoint } from "../model-lib.js";
+import { dragJoint, flipPose, nearest, normalizeStoredPose, normalizeStoredRotation, poseJson, poseRestAngles, projectJoint, restLengths, rotatePose3D, tryDragJoint, tryPoseRestAngles } from "../model-lib.js";
 
 test("stored rotations migrate the legacy Z field and normalize all axes", () => {
   assert.deepEqual(normalizeStoredRotation({ rotation: 270 }), {
@@ -922,4 +922,51 @@ test("strict drag accepts reference-preset limbs across all eight species", () =
     assert.notEqual(result.status, "rejected", species.id + "/" + joint.id);
     assert.equal(result.error, null, species.id + "/" + joint.id);
   }
+});
+
+
+test("strict neutral-angle calculation reports degenerate directions instead of storing zero", () => {
+  const species = {
+    joints: [
+      { id: "root" },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot", bendSign: 1 },
+    ],
+  };
+  const referencePose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.4, y: 0.5, z: 0.2 },
+  };
+  const result = tryPoseRestAngles(species, referencePose);
+  assert.equal(result.error, null);
+  assert.equal(Object.hasOwn(result.angles, "tip"), false);
+  assert.ok(result.warnings.some((warning) => warning.code === "undefined-outgoing-direction"));
+
+  const currentPose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0.2 },
+  };
+  const moved = tryDragJoint(species, currentPose, "tip", 0.4, 0.7, true, result.angles);
+  assert.equal(moved.status, "applied");
+  assert.ok(moved.warnings.some((warning) => warning.code === "undefined-neutral-angle"));
+});
+
+test("strict neutral-angle calculation uses the configured epsilon", () => {
+  const species = {
+    joints: [
+      { id: "root" },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot" },
+    ],
+  };
+  const pose = {
+    root: { x: 0.4, y: 0.5, z: 0 },
+    pivot: { x: 0.4 + 5e-9, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0 },
+  };
+  const result = tryPoseRestAngles(species, pose, { epsilon: 1e-8 });
+  assert.equal(Object.hasOwn(result.angles, "tip"), false);
+  assert.ok(result.warnings.some((warning) => warning.code === "undefined-incoming-direction"));
 });
