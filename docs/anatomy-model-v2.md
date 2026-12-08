@@ -352,8 +352,8 @@ relativeDelta ∈ [-hyperext, flex]
 
 - `AnatomyDefinition.referencePoseId` — ID PoseDefinition, задающей нейтральную геометрию этой анатомии.
 - Для каждой hinge constraint `minAngle/maxAngle` остаются signed отклонениями в градусах **от нейтрального положения**, а не абсолютными мировыми углами.
-- `bendDirection` получает закрытый контракт, а не произвольную строку: например, `positive` / `negative`, с однозначным соответствием старому `bendSign`.
-- `referenceFrame` фиксируется как локальная плоскость XY, в которой incoming/outgoing измеряются вокруг pivot; конвенция оси Y и нормализация угла должны быть описаны формулой и закреплены тестами.
+- `bendDirection` получает закрытый контракт `positive` / `negative`, с однозначным соответствием старому `bendSign`.
+- `referenceFrame = pose-xy`: incoming/outgoing измеряются в XY-плоскости координат текущей позы; X направлена вправо, Y вниз. Положительное направление — по часовой стрелке. Формула нормализации закреплена в разделе 14.
 - Bundle-level validation отдельно проверяет, что `referencePoseId` существует и что reference PoseDefinition относится к тому же `anatomyId`.
 
 Это рекомендация к уточнению контракта, а не уже реализованное поле: текущий валидатор schemaVersion 1 пока не проверяет `referencePoseId` и не интерпретирует `bendDirection`.
@@ -635,6 +635,7 @@ tryDragJoint(species, poseMap, jointId, targetX, targetY, limits, restAngles, op
 - `type = hinge`;
 - `minAngle = -(c.hyperext ?? 0)`;
 - `maxAngle = c.flex ?? 180` (совпадает с fallback старого `dragJoint()`, если `flex` отсутствует);
+- `referenceFrame = pose-xy`;
 - `bendDirection = negative`, только если `c.bendSign === -1`; во всех остальных случаях `positive`, как в старом solver.
 
 Если у pivot нет входящего сегмента, constraint не создаётся: это сохраняет поведение старого ядра. Значения углов остаются относительными отклонениями от reference pose, а не абсолютными мировыми углами.

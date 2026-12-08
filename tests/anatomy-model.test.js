@@ -210,3 +210,16 @@ test("validator handles deep joint chains without recursive stack growth", () =>
   });
   assert.deepEqual(result, { valid: true, errors: [] });
 });
+
+test("validator enforces closed constraint reference-frame and bend-direction enums", () => {
+  const anatomy = validAnatomy();
+  anatomy.constraints[0].referenceFrame = "world";
+  anatomy.constraints[1].bendDirection = "clockwise";
+  const invalidCodes = validateAnatomyDefinition(anatomy).errors.map((error) => error.code);
+  assert.ok(invalidCodes.includes("INVALID_REFERENCE_FRAME"));
+  assert.ok(invalidCodes.includes("INVALID_BEND_DIRECTION"));
+
+  anatomy.constraints[0].referenceFrame = "pose-xy";
+  anatomy.constraints[1].bendDirection = "negative";
+  assert.equal(validateAnatomyDefinition(anatomy).valid, true);
+});
