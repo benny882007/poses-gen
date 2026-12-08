@@ -228,8 +228,13 @@ function renderPresets() {
   flipBtn.type = "button";
   flipBtn.textContent = "Отразить";
   flipBtn.addEventListener("click", () => {
-    pose = flipPose(species, pose);
+    // Commit the reflected, currently visible pose as the new base pose.
+    // This keeps persistence correct even when a 3D rotation was active.
+    basePose = clonePose(flipPose(species, pose));
+    pose = basePose;
+    rotX = rotY = rotZ = 0;
     lengths = restLengths(species, pose);
+    updateRotationUI();
     setStatus("Отражено");
     saveStored();
     paint();
@@ -263,10 +268,6 @@ function renderPresets() {
   });
   els.presetBtns.appendChild(resetBtn);
 
-  // refresh active class on preset buttons after append
-  for (const btn of els.presetBtns.querySelectorAll("button")) {
-    btn.className = btn.textContent === presetId ? "active" : "";
-  }
 }
 
 function updateSizeSelect() {
