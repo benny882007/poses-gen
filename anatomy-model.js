@@ -174,7 +174,7 @@ export function validateAnatomyDefinition(anatomy) {
     add("SEGMENT_CYCLE", "$.segments", "Segment graph must be acyclic.");
   }
 
-  if (roots.length === 1) {
+  if (roots.length > 0) {
     const reachable = new Set();
     const stack = [roots[0].id];
     while (stack.length > 0) {
