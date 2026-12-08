@@ -63,6 +63,7 @@ let rotZ = 0;
 let statusText = "Тяни сустав — кость держит длину, сгиб ограничен.";
 let view = { w: 640, h: 640 };
 let dragId = null;
+let dragPointerId = null;
 
 let canvas = els.canvas;
 let ctx = canvas.getContext("2d");
@@ -281,6 +282,7 @@ function setStatus(text) {
 
 // ---------- Species / preset ----------
 function loadSpecies(id) {
+  cancelDrag();
   const spec = speciesById(id);
   const preset = spec.presets[0];
   speciesId = id;
@@ -302,6 +304,7 @@ function loadSpecies(id) {
 }
 
 function loadPreset(id) {
+  cancelDrag();
   const preset = species.presets.find((p) => p.id === id) ?? species.presets[0];
   presetId = preset.id;
   basePose = clonePose(preset.pose);
@@ -351,7 +354,14 @@ function pointerPos(e) {
   return { x: e.clientX - rect.left, y: e.clientY - rect.top };
 }
 
+function cancelDrag() {
+  dragId = null;
+  dragPointerId = null;
+  active = null;
+}
+
 function onDown(e) {
+  if (dragId !== null) return;
   const { x, y } = pointerPos(e);
   const id = nearest(speciesId, pose, x, y, view.w, view.h);
   if (!id) return;
@@ -366,13 +376,14 @@ function onDown(e) {
     saveStored();
   }
   dragId = id;
+  dragPointerId = e.pointerId;
   active = id;
   canvas.setPointerCapture(e.pointerId);
   paint();
 }
 
 function onMove(e) {
-  if (!dragId) return;
+  if (!dragId || e.pointerId !== dragPointerId) return;
   const { x, y } = pointerPos(e);
   pose = dragJoint(species, pose, lengths, dragId, x / view.w, y / view.h, limits);
   basePose = clonePose(pose);
@@ -380,9 +391,10 @@ function onMove(e) {
   paint();
 }
 
-function onUp() {
-  if (!dragId) return;
+function onUp(e) {
+  if (!dragId || e.pointerId !== dragPointerId) return;
   dragId = null;
+  dragPointerId = null;
   active = null;
   basePose = clonePose(pose);
   saveStored();
