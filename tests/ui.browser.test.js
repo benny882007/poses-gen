@@ -18,7 +18,7 @@ before(async () => {
   const line = await new Promise((resolve, reject) => {
     let output = "";
     let errors = "";
-    const timeout = setTimeout(() => reject(new Error(\`Local server did not start. stderr: \${errors}\`)), 10000);
+    const timeout = setTimeout(() => reject(new Error("Local server did not start. stderr: " + errors)), 10000);
     server.stdout.setEncoding("utf8");
     server.stderr.setEncoding("utf8");
     server.stdout.on("data", (chunk) => {
@@ -31,9 +31,9 @@ before(async () => {
     });
     server.stderr.on("data", (chunk) => { errors += chunk; });
     server.once("error", reject);
-    server.once("exit", (code) => reject(new Error(\`Local server exited before startup (code \${code}). stderr: \${errors}\`)));
+    server.once("exit", (code) => reject(new Error("Local server exited before startup (code " + code + "). stderr: " + errors)));
   });
-  baseUrl = \`http://127.0.0.1:\${line}/\`;
+  baseUrl = "http://127.0.0.1:" + line + "/";
   browser = await chromium.launch({ headless: true });
 });
 
