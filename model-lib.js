@@ -6,6 +6,22 @@ import { KIND_COLOR, speciesById } from "./model-data.js";
  * species definition adds joints. Missing or malformed joints use the
  * reference preset; a wholly invalid/empty pose is rejected.
  */
+export function normalizeStoredRotation(data) {
+  const source = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  const wrapDegrees = (value) => {
+    let angle = Number.isFinite(value) ? value : 0;
+    while (angle > 180) angle -= 360;
+    while (angle < -180) angle += 360;
+    return angle;
+  };
+  return {
+    rotX: wrapDegrees(source.rotX),
+    rotY: wrapDegrees(source.rotY),
+    // Older saves stored the single Z-axis angle as "rotation".
+    rotZ: wrapDegrees(Number.isFinite(source.rotZ) ? source.rotZ : source.rotation),
+  };
+}
+
 export function normalizeStoredPose(species, candidate) {
   if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
   const fallback = species.presets[0]?.pose ?? {};
