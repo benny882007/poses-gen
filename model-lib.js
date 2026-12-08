@@ -66,10 +66,12 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
       // several children (for example neck, left shoulder and right shoulder),
       // each with a different range and bend direction.
       const bendSign = joint.bendSign === -1 ? -1 : 1;
+      const restAngle = (joint.restAngle ?? 0) * RAD;
+      const relativeDelta = wrap(delta * bendSign - restAngle);
       const minAngle = -(joint.hyperext ?? 0) * RAD;
       const maxAngle = (joint.flex ?? 180) * RAD;
-      const limitedDelta = clamp(delta * bendSign, minAngle, maxAngle) * bendSign;
-      ang = pang + limitedDelta;
+      const limitedDelta = clamp(relativeDelta, minAngle, maxAngle);
+      ang = pang + (restAngle + limitedDelta) * bendSign;
     }
     next[id] = {
       ...next[id],
