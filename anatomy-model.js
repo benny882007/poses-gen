@@ -43,6 +43,9 @@ export function validateAnatomyDefinition(anatomy) {
   if (!Number.isInteger(anatomy.schemaVersion) || anatomy.schemaVersion < 1) {
     add("INVALID_SCHEMA_VERSION", "$.schemaVersion", "Expected a positive integer schema version.");
   }
+  if (!isNonEmptyString(anatomy.referencePoseId)) {
+    add("INVALID_REFERENCE_POSE_ID", "$.referencePoseId", "Expected a non-empty ID for the neutral reference pose.");
+  }
 
   for (const field of ["joints", "segments", "constraints", "surfaces", "symmetryPairs"]) {
     if (!Array.isArray(anatomy[field])) {
