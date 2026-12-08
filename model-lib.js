@@ -193,6 +193,185 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits, restAng
   return next;
 }
 
+
+/**
+ * Strict, non-mutating drag operation for the transactional editor path.
+ *
+ * Unlike dragJoint(), this function never invents a fallback bone length or
+ * angle. It returns a structured result and leaves the input pose untouched.
+ */
+export function tryDragJoint(
+  species,
+  poseMap,
+  id,
+  tx,
+  ty,
+  limits,
+  restAngles = null,
+  options = {},
+) {
+  const epsilon = options.epsilon ?? 1e-8;
+  const rejected = (code, message, warnings = []) => ({
+    status: "rejected",
+    pose: poseMap,
+    warnings,
+    error: { code, message },
+  });
+  const unchanged = (warnings = []) => ({
+    status: "unchanged",
+    pose: poseMap,
+    warnings,
+    error: null,
+  });
+
+  if (!Number.isFinite(epsilon) || epsilon <= 0) {
+    return rejected("invalid-epsilon", "epsilon must be a positive finite number");
+  }
+  if (!species || !Array.isArray(species.joints) ||
+      !poseMap || typeof poseMap !== "object" || Array.isArray(poseMap)) {
+    return rejected("invalid-input", "species and pose must be valid objects");
+  }
+  if (typeof id !== "string" || !Number.isFinite(tx) || !Number.isFinite(ty)) {
+    return rejected("invalid-target", "joint ID and target coordinates must be valid");
+  }
+
+  const byId = new Map(species.joints.map((joint) => [joint.id, joint]));
+  const joint = byId.get(id);
+  if (!joint || !poseMap[id]) return rejected("missing-joint", "joint is not present in the pose");
+
+  const movedIds = [id, ...descendantIds(species, id).filter((childId) => poseMap[childId])];
+  for (const jointId of movedIds) {
+    const point = poseMap[jointId];
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+        (point.z !== undefined && !Number.isFinite(point.z))) {
+      return rejected("invalid-pose-point", `joint "${jointId}" has invalid coordinates`);
+    }
+  }
+
+  const next = {};
+  for (const [jointId, point] of Object.entries(poseMap)) {
+    if (!point || typeof point !== "object") {
+      return rejected("invalid-pose-point", `joint "${jointId}" has invalid coordinates`);
+    }
+    next[jointId] = { ...point, z: point.z ?? 0 };
+  }
+
+  const old = { ...next[id] };
+  const parent = joint.parent ? next[joint.parent] : null;
+  if (joint.parent && !parent) {
+    return rejected("missing-parent", "joint parent is missing from the pose");
+  }
+
+  let proposedX;
+  let proposedY;
+  const warnings = [];
+  if (!parent) {
+    proposedX = clamp(tx, 0.02, 0.98);
+    proposedY = clamp(ty, 0.02, 0.98);
+  } else {
+    const dx = old.x - parent.x;
+    const dy = old.y - parent.y;
+    const dz = old.z - (parent.z ?? 0);
+    const length3D = Math.hypot(dx, dy, dz);
+    if (!Number.isFinite(length3D) || length3D <= epsilon) {
+      return rejected("zero-bone-length", "cannot drag a zero-length segment");
+    }
+
+    const depthDelta = dz;
+    if (Math.abs(depthDelta) > length3D + epsilon) {
+      return rejected("inconsistent-depth", "segment depth exceeds its 3D length");
+    }
+    const planarLength = Math.sqrt(Math.max(0, length3D * length3D - depthDelta * depthDelta));
+    const targetX = tx - parent.x;
+    const targetY = ty - parent.y;
+    const targetLength = Math.hypot(targetX, targetY);
+    if (!Number.isFinite(targetLength) || targetLength <= epsilon) {
+      return rejected("zero-target-direction", "target must have a defined XY direction");
+    }
+    if (planarLength <= epsilon) {
+      warnings.push({
+        code: "zero-planar-length",
+        jointId: id,
+        message: "segment has no movable XY length at its current depth",
+      });
+      return unchanged(warnings);
+    }
+
+    let angle = Math.atan2(targetY, targetX);
+    const pivot = byId.get(joint.parent);
+    const grandparent = pivot?.parent ? next[pivot.parent] : null;
+    if (limits && pivot?.parent && grandparent) {
+      const incomingX = parent.x - grandparent.x;
+      const incomingY = parent.y - grandparent.y;
+      const incomingLength = Math.hypot(incomingX, incomingY);
+      if (incomingLength <= epsilon) {
+        warnings.push({
+          code: "undefined-incoming-direction",
+          jointId: id,
+          message: "angular limit skipped because incoming XY direction is undefined",
+        });
+      } else {
+        const incomingAngle = Math.atan2(incomingY, incomingX);
+        let neutralAngle;
+        if (restAngles !== null) {
+          if (!Number.isFinite(restAngles?.[id])) {
+            warnings.push({
+              code: "undefined-neutral-angle",
+              jointId: id,
+              message: "angular limit skipped because the reference angle is undefined",
+            });
+          } else {
+            neutralAngle = restAngles[id] * RAD;
+          }
+        } else {
+          neutralAngle = (joint.restAngle ?? 0) * RAD;
+        }
+
+        if (neutralAngle !== undefined) {
+          const bendSign = joint.bendSign === -1 ? -1 : 1;
+          const delta = wrap(angle - incomingAngle);
+          const relativeDelta = wrap(delta * bendSign - neutralAngle);
+          const minAngle = -(joint.hyperext ?? 0) * RAD;
+          const maxAngle = (joint.flex ?? 180) * RAD;
+          const limitedDelta = clamp(relativeDelta, minAngle, maxAngle);
+          angle = incomingAngle + (neutralAngle + limitedDelta) * bendSign;
+        }
+      }
+    }
+
+    proposedX = parent.x + Math.cos(angle) * planarLength;
+    proposedY = parent.y + Math.sin(angle) * planarLength;
+  }
+
+  next[id] = { ...next[id], x: proposedX, y: proposedY };
+  const minDx = Math.max(...movedIds.map((jointId) => 0.02 - next[jointId].x));
+  const maxDx = Math.min(...movedIds.map((jointId) => 0.98 - next[jointId].x));
+  const minDy = Math.max(...movedIds.map((jointId) => 0.02 - next[jointId].y));
+  const maxDy = Math.min(...movedIds.map((jointId) => 0.98 - next[jointId].y));
+  if (minDx > maxDx || minDy > maxDy) {
+    return rejected("subtree-out-of-bounds", "joint subtree cannot fit inside the editing bounds", warnings);
+  }
+
+  const translateX = clamp(0, minDx, maxDx);
+  const translateY = clamp(0, minDy, maxDy);
+  for (const jointId of movedIds) {
+    next[jointId] = {
+      ...next[jointId],
+      x: next[jointId].x + translateX,
+      y: next[jointId].y + translateY,
+    };
+  }
+
+  const changed = movedIds.some((jointId) =>
+    !Object.is(next[jointId].x, poseMap[jointId].x) ||
+    !Object.is(next[jointId].y, poseMap[jointId].y) ||
+    !Object.is(next[jointId].z, poseMap[jointId].z ?? 0)
+  );
+  if (!changed) return unchanged(warnings);
+
+  return { status: "applied", pose: next, warnings, error: null };
+}
+
 function clonePose(poseMap) {
   const next = {};
   for (const [k, v] of Object.entries(poseMap)) next[k] = { x: v.x, y: v.y, z: v.z ?? 0 };
