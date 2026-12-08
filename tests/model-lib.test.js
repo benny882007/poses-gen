@@ -414,6 +414,26 @@ test("dragging from a committed 3D rotation uses that pose as the neutral limit 
   }
 });
 
+
+test("rotated neutral-angle baselines preserve every built-in species pose on a no-op drag", () => {
+  for (const species of SPECIES) {
+    const rotated = rotatePose3D(species.presets[0].pose, 23, -31, 17);
+    const restAngles = poseRestAngles(species, rotated);
+    const lengths = restLengths(species, rotated);
+    for (const joint of species.joints) {
+      const pivot = species.joints.find((item) => item.id === joint.parent);
+      if (!pivot?.parent) continue;
+      const point = rotated[joint.id];
+      const moved = dragJoint(
+        species, rotated, lengths, joint.id, point.x, point.y, true, restAngles,
+      );
+      assert.ok(Math.abs(moved[joint.id].x - point.x) < 1e-8, `${species.id}/${joint.id}: x`);
+      assert.ok(Math.abs(moved[joint.id].y - point.y) < 1e-8, `${species.id}/${joint.id}: y`);
+      assert.ok(Math.abs(moved[joint.id].z - point.z) < 1e-8, `${species.id}/${joint.id}: z`);
+    }
+  }
+});
+
 test("poseJson exports the current rotated pose rather than the unrotated preset", () => {
   const species = SPECIES.find((item) => item.id === "human");
   const rotated = rotatePose3D(species.presets[0].pose, 0, 0, 90);
