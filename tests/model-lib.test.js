@@ -382,6 +382,29 @@ test("human arm and leg presets respect their edge-specific signed limits", () =
   }
 });
 
+
+test("poseJson preserves forward-compatible joints outside the current species schema", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const pose = clonePose(species.presets[0].pose);
+  pose.futureTail = { x: 0.25, y: 0.75, z: 0.4 };
+  pose.futureWing = { x: 0.8, y: 0.2 };
+  pose.invalidExtra = { x: NaN, y: 0.5 };
+  const exported = poseJson(species, pose, 512, 768);
+  assert.deepEqual(exported.extraJoints, {
+    futureTail: { x: 128, y: 576, z: 0.4 },
+    futureWing: { x: 409.6, y: 153.6, z: 0 },
+  });
+});
+
+test("poseJson exports the current rotated pose rather than the unrotated preset", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const rotated = rotatePose3D(species.presets[0].pose, 0, 0, 90);
+  const exported = poseJson(species, rotated, 512, 512);
+  const head = exported.joints.find((joint) => joint.id === "head");
+  assert.ok(Math.abs(head.x - 512 * (0.5 + (0.5 - 0.16))) < 1e-10);
+  assert.ok(Math.abs(head.y - 512 * 0.5) < 1e-10);
+});
+
 test("dragging a root near the canvas edge moves its chain rigidly", () => {
   const species = {
     joints: [
