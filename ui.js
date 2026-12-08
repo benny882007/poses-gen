@@ -10,7 +10,8 @@ import {
   nearest,
   normalizeStoredPose,
   normalizeStoredRotation,
-  poseRestAngles,
+  tryDragJoint,
+  tryPoseRestAngles,
 } from "./model-lib.js";
 
 const STORAGE_KEY = "pose-studio-v2";
@@ -69,6 +70,7 @@ let view = { w: 640, h: 640 };
 let dragId = null;
 let dragPointerId = null;
 let dragRestAngles = null;
+let dragChanged = false;
 
 let canvas = els.canvas;
 let ctx = canvas.getContext("2d");
@@ -359,6 +361,7 @@ function cancelDrag() {
   dragId = null;
   dragPointerId = null;
   dragRestAngles = null;
+  dragChanged = false;
   active = null;
   if (pointerId !== null) {
     try {
@@ -371,10 +374,38 @@ function cancelDrag() {
 
 function cancelActiveDrag() {
   if (dragId === null) return;
+  const changed = dragChanged;
   cancelDrag();
-  basePose = clonePose(pose);
-  saveStored();
+  if (changed) {
+    basePose = clonePose(pose);
+    saveStored();
+  }
   paint();
+}
+
+function dragResultMessage(result) {
+  const messages = {
+    "zero-bone-length": "Нельзя переместить сустав: сегмент имеет нулевую длину.",
+    "zero-target-direction": "Укажи направление перемещения.",
+    "invalid-constraint": "Перемещение отменено: некорректные ограничения сустава.",
+    "subtree-out-of-bounds": "Поддерево не помещается в границах холста.",
+    "missing-descendant-point": "Перемещение отменено: не хватает координат дочернего сустава.",
+    "invalid-topology": "Перемещение отменено: обнаружена циклическая связь суставов.",
+    "missing-parent": "Перемещение отменено: не найден родительский сустав.",
+  };
+  if (result.error) {
+    return messages[result.error.code] ?? "Не удалось переместить сустав.";
+  }
+  if (result.warnings.some((warning) =>
+    ["undefined-incoming-direction", "undefined-neutral-angle", "missing-incoming-reference"]
+      .includes(warning.code)
+  )) {
+    return "Ограничение сгиба пропущено: направление не определено.";
+  }
+  if (result.warnings.some((warning) => warning.code === "zero-planar-length")) {
+    return "Сегмент нельзя переместить в плоскости XY при текущей глубине.";
+  }
+  return "";
 }
 
 function onDown(e) {
@@ -382,29 +413,25 @@ function onDown(e) {
   const { x, y } = pointerPos(e);
   const id = nearest(speciesId, pose, x, y, view.w, view.h);
   if (!id) return;
-  // Acquire capture before mutating drag state. Some browsers can reject
-  // capture if the pointer has already been canceled or is no longer active.
+
+  // Prepare the rotated reference angles before capture, but do not commit the
+  // rotation until the first move has passed strict solver preflight.
+  const hadRotation = rotX !== 0 || rotY !== 0 || rotZ !== 0;
+  const restResult = hadRotation ? tryPoseRestAngles(species, pose) : null;
+  if (restResult?.error) {
+    setStatus("Не удалось подготовить базовые углы для перемещения.");
+    return;
+  }
+
   try {
     canvas.setPointerCapture(e.pointerId);
   } catch {
     setStatus("Не удалось захватить указатель — попробуй ещё раз.");
     return;
   }
-  // Commit the currently displayed pose before editing so no inverse Euler
-  // rotation is needed when the user releases the pointer.
-  const hadRotation = rotX !== 0 || rotY !== 0 || rotZ !== 0;
-  if (hadRotation) {
-    // The rotated pose becomes the new neutral pose for subsequent joint limits.
-    dragRestAngles = poseRestAngles(species, pose);
-    basePose = clonePose(pose);
-    pose = basePose;
-    rotX = rotY = rotZ = 0;
-    lengths = restLengths(species, pose);
-    updateRotationUI();
-    saveStored();
-  } else {
-    dragRestAngles = null;
-  }
+
+  dragRestAngles = restResult?.angles ?? null;
+  dragChanged = false;
   dragId = id;
   dragPointerId = e.pointerId;
   active = id;
@@ -414,20 +441,49 @@ function onDown(e) {
 function onMove(e) {
   if (!dragId || e.pointerId !== dragPointerId) return;
   const { x, y } = pointerPos(e);
-  pose = dragJoint(species, pose, lengths, dragId, x / view.w, y / view.h, limits, dragRestAngles);
+  const result = tryDragJoint(
+    species,
+    pose,
+    dragId,
+    x / view.w,
+    y / view.h,
+    limits,
+    dragRestAngles,
+  );
+  if (result.status !== "applied") {
+    const message = dragResultMessage(result);
+    if (message) setStatus(message);
+    return;
+  }
+
+  const hadRotation = rotX !== 0 || rotY !== 0 || rotZ !== 0;
+  pose = result.pose;
+  if (hadRotation) {
+    rotX = rotY = rotZ = 0;
+    updateRotationUI();
+  }
   basePose = clonePose(pose);
+  lengths = restLengths(species, pose);
+  dragChanged = true;
+  const message = dragResultMessage(result);
+  if (message) setStatus(message);
+  else if (hadRotation) setStatus("Поворот зафиксирован, поза изменена.");
   saveStored();
   paint();
 }
 
 function onUp(e) {
   if (!dragId || e.pointerId !== dragPointerId) return;
+  const changed = dragChanged;
   dragId = null;
   dragPointerId = null;
   dragRestAngles = null;
+  dragChanged = false;
   active = null;
-  basePose = clonePose(pose);
-  saveStored();
+  if (changed) {
+    basePose = clonePose(pose);
+    saveStored();
+  }
   paint();
 }
 
