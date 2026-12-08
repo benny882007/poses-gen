@@ -24,6 +24,25 @@ class ServerTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
             thread.join(timeout=3)
+
+    def test_serves_all_application_assets(self):
+        httpd = server.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        try:
+            thread.start()
+            for path in ("/index.html", "/model-data.js", "/model-lib.js", "/ui.js"):
+                with self.subTest(path=path):
+                    with urlopen(
+                        f"http://127.0.0.1:{httpd.server_address[1]}{path}",
+                        timeout=3,
+                    ) as response:
+                        self.assertEqual(response.status, 200)
+                        self.assertGreater(int(response.headers["Content-Length"]), 0)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=3)
+
     def test_does_not_serve_repository_or_development_files(self):
         httpd = server.make_server(port=0)
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -34,6 +53,8 @@ class ServerTests(unittest.TestCase):
             "/tests/test_server.py",
             "/.git/config",
             "/.grok/app-env.json",
+            "/../server.py",
+            "/public/",
         )
         try:
             thread.start()
@@ -50,7 +71,7 @@ class ServerTests(unittest.TestCase):
             httpd.server_close()
             thread.join(timeout=3)
 
-    def test_directory_listing_is_disabled(self):
+    def test_does_not_serve_directory_paths(self):
         httpd = server.make_server(port=0)
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         try:
