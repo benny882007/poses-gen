@@ -1,5 +1,7 @@
 const SIDE_VALUES = new Set(["left", "right", "center", "near", "far"]);
 const CONSTRAINT_TYPES = new Set(["hinge", "free", "fixed"]);
+const REFERENCE_FRAMES = new Set(["pose-xy"]);
+const BEND_DIRECTIONS = new Set(["positive", "negative"]);
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -240,11 +242,11 @@ export function validateAnatomyDefinition(anatomy) {
     } else if (hasMin && constraint.minAngle > constraint.maxAngle) {
       add("INVALID_CONSTRAINT_RANGE", path, "minAngle cannot exceed maxAngle.");
     }
-    if (constraint.referenceFrame !== undefined && !isNonEmptyString(constraint.referenceFrame)) {
-      add("INVALID_OPTIONAL_STRING", path + ".referenceFrame", "Expected a non-empty string when provided.");
+    if (constraint.referenceFrame !== undefined && !REFERENCE_FRAMES.has(constraint.referenceFrame)) {
+      add("INVALID_REFERENCE_FRAME", path + ".referenceFrame", "Expected the supported pose-xy reference frame.");
     }
-    if (constraint.bendDirection !== undefined && !isNonEmptyString(constraint.bendDirection)) {
-      add("INVALID_OPTIONAL_STRING", path + ".bendDirection", "Expected a non-empty string when provided.");
+    if (constraint.bendDirection !== undefined && !BEND_DIRECTIONS.has(constraint.bendDirection)) {
+      add("INVALID_BEND_DIRECTION", path + ".bendDirection", "Expected positive or negative bend direction.");
     }
   }
 
