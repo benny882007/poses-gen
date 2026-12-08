@@ -17,16 +17,16 @@ const humanJoints = [
   J("head", "Голова", "neck", 35, 10, "head", 0.04),
   J("nose", "Нос", "head", 25, 8, "snout", 0.012),
   J("rShoulder", "Пр. плечо", "neck", 150, 15, "arm", 0.032, -1),
-  J("rElbow", "Пр. локоть", "rShoulder", 150, 6, "arm", 0.024, -1),
+  J("rElbow", "Пр. локоть", "rShoulder", 150, 6, "arm", 0.024),
   J("rWrist", "Пр. кисть", "rElbow", 70, 15, "arm", 0.016, -1),
   J("lShoulder", "Лев. плечо", "neck", 150, 15, "arm", 0.032),
-  J("lElbow", "Лев. локоть", "lShoulder", 150, 6, "arm", 0.024),
+  J("lElbow", "Лев. локоть", "lShoulder", 150, 6, "arm", 0.024, -1),
   J("lWrist", "Лев. кисть", "lElbow", 70, 15, "arm", 0.016),
-  J("rHip", "Пр. бедро", "pelvis", 120, 12, "leg", 0.034, -1),
-  J("rKnee", "Пр. колено", "rHip", 150, 4, "leg", 0.026, -1),
+  J("rHip", "Пр. бедро", "pelvis", 120, 12, "leg", 0.034),
+  J("rKnee", "Пр. колено", "rHip", 150, 4, "leg", 0.026),
   J("rAnkle", "Пр. стопа", "rKnee", 50, 20, "leg", 0.016, -1),
   J("lHip", "Лев. бедро", "pelvis", 120, 12, "leg", 0.034),
-  J("lKnee", "Лев. колено", "lHip", 150, 4, "leg", 0.026),
+  J("lKnee", "Лев. колено", "lHip", 150, 4, "leg", 0.026, -1),
   J("lAnkle", "Лев. стопа", "lKnee", 50, 20, "leg", 0.016),
 ];
 
@@ -452,11 +452,7 @@ export const SPECIES = [
     label: "Фея",
     blurb: "Крупная голова, тонкие руки, крылья",
     joints: [
-      ...humanJoints.map((j) => ({
-        ...j,
-        thick: j.thick * 0.72,
-        ...(j.id === "rWrist" ? { bendSign: 1 } : j.id === "lWrist" ? { bendSign: -1 } : {}),
-      })),
+      ...humanJoints.map((j) => ({ ...j, thick: j.thick * 0.72 })),
       J("rWing", "Пр. крыло", "neck", 120, 20, "wing", 0.01),
       J("rWingTip", "Пр. кончик", "rWing", 40, 15, "wing", 0.006),
       J("lWing", "Лев. крыло", "neck", 120, 20, "wing", 0.01),
@@ -496,6 +492,43 @@ export const SPECIES = [
     ],
   },
 ];
+
+// Flexion limits are measured relative to each edge's default-preset angle.
+// This keeps the reference pose stable and allows branches to have independent
+// neutral directions even when they share the same pivot.
+function wrapAngle(angle) {
+  while (angle > Math.PI) angle -= Math.PI * 2;
+  while (angle < -Math.PI) angle += Math.PI * 2;
+  return angle;
+}
+
+for (const spec of SPECIES) {
+  const byId = new Map(spec.joints.map((joint) => [joint.id, joint]));
+  const referencePose = spec.presets[0]?.pose ?? {};
+  for (const joint of spec.joints) {
+    const pivot = byId.get(joint.parent);
+    if (!pivot?.parent) {
+      joint.restAngle = 0;
+      continue;
+    }
+    const grandparentPoint = referencePose[pivot.parent];
+    const pivotPoint = referencePose[pivot.id];
+    const childPoint = referencePose[joint.id];
+    if (!grandparentPoint || !pivotPoint || !childPoint) {
+      joint.restAngle = 0;
+      continue;
+    }
+    const incoming = Math.atan2(
+      pivotPoint.y - grandparentPoint.y,
+      pivotPoint.x - grandparentPoint.x,
+    );
+    const outgoing = Math.atan2(
+      childPoint.y - pivotPoint.y,
+      childPoint.x - pivotPoint.x,
+    );
+    joint.restAngle = wrapAngle(outgoing - incoming) * (180 / Math.PI) * (joint.bendSign ?? 1);
+  }
+}
 
 export function speciesById(id) {
   return SPECIES.find((s) => s.id === id) ?? SPECIES[0];
