@@ -589,3 +589,87 @@ tryDragJoint(species, poseMap, jointId, targetX, targetY, limits, restAngles, op
 - Отсутствующая или некорректная входящая опорная точка приводит к предупреждению `missing-incoming-reference` и локальному пропуску hinge-ограничения.
 - Нейтральный угол должен быть конечным и находиться в диапазоне от −180° до +180°. Некорректные пределы или угол отклоняются до вызова legacy `wrap()`; это также исключает неограниченно долгий цикл нормализации для экстремальных входных значений.
 - Копирование карты выполняется через безопасное создание собственных свойств, чтобы ключи дополнительных точек не могли изменить прототип результирующего объекта.
+
+
+## 15. Контракт миграционного адаптера legacy → v2
+
+Конвертер первой версии должен быть чистой функцией и не подключаться к runtime-редактору до завершения проверок совместимости. Он принимает один legacy species из `SPECIES[]` и возвращает bundle, не меняя исходные данные:
+
+```js
+{
+  anatomy: AnatomyDefinition,
+  referencePose: PoseDefinition,
+  visualProfiles: {
+    joints: JointVisualProfile[],
+    segments: SegmentVisualProfile[]
+  },
+  warnings: []
+}
+```
+
+### 15.1 Reference pose
+
+- `anatomy.referencePoseId` — обязательная непустая строка, ссылающаяся на `referencePose.id`.
+- `referencePose` — отдельный `PoseDefinition`; координаты не встраиваются в AnatomyDefinition.
+- Для legacy вида берётся первый preset в исходном порядке.
+- ID создаётся детерминированно из species ID и preset ID, например `pose:human:stand`; сам ID не должен совпадать с ID суставов, сегментов, constraints или surfaces.
+- Структурный валидатор AnatomyDefinition проверяет наличие непустого referencePoseId. Проверка, что bundle действительно содержит позу с таким ID, выполняется на уровне bundle/converter, поскольку валидатор AnatomyDefinition не получает коллекцию поз.
+- Нейтральные углы вычисляются по legacy формуле и первому preset. Если incoming или outgoing XY-направление не определено, converter не записывает фиктивный ноль: он выдаёт warning с joint ID, а соответствующая hinge-запись остаётся без вычисленного neutral angle. Сама reference pose при этом не отклоняется.
+
+### 15.2 Стабильные ID и сегменты
+
+- Каждая legacy parent-связь `parent → child` становится отдельным SegmentDefinition.
+- Детерминированный ID: `segment:<childJointId>`. Поскольку в legacy-дереве у каждого не-root joint ровно один parent, ID однозначен в пределах вида.
+- ID всех сущностей anatomy должны оставаться глобально уникальными. Если выбранный шаблон пересекается с пользовательским ID, конвертер возвращает диагностическую ошибку, а не переименовывает существующие суставы.
+- Порядок joints сохраняется таким, как в legacy species; порядок segments детерминирован по порядку дочерних joints в legacy массиве.
+- Координаты и фактические длины остаются в PoseDefinition; фиксированное поле SegmentDefinition.length не заполняется.
+
+### 15.3 Constraints
+
+Для каждого legacy child joint `c`, у которого parent `p` сам имеет parent `g`, создаётся constraint:
+- `pivotJointId = p.id`;
+- `incomingSegmentId = segment:g→p`;
+- `outgoingSegmentId = segment:p→c`;
+- `type = hinge`;
+- `minAngle = -(c.hyperext ?? 0)`;
+- `maxAngle = c.flex ?? 18`;
+- `bendDirection = negative`, только если `c.bendSign === -1`; во всех остальных случаях `positive`, как в старом solver.
+
+Если у pivot нет входящего сегмента, constraint не создаётся: это сохраняет поведение старого ядра. Значения углов остаются относительными отклонениями от reference pose, а не абсолютными мировыми углами.
+
+### 15.4 Визуальные профили
+
+Legacy `kind/thick` используются не только для сегмента: они также задают размер/цвет маркера суставной точки. Поэтому конвертер не должен переносить их в анатомическую семантику или смешивать две роли в одном профиле.
+
+Для каждого joint создаётся отдельный JointVisualProfile, а для каждого segment — SegmentVisualProfile:
+- JointVisualProfile сохраняет legacy `kind`, базовую толщину `thick` как радиусный параметр и множитель маркера головы (2.4 для `kind=head`, иначе 0.95).
+- SegmentVisualProfile сохраняет legacy `kind`, `thick`, а также две палитровые точки из `KIND_COLOR[kind]`.
+- ID профилей детерминированны и namespaced: `visual:joint:<jointId>`, `visual:segment:<childJointId>`.
+- В AnatomyDefinition ссылка joint-профиля хранится в `joint.visualProfileId`, ссылка segment-профиля — в `segment.visualProfileId`.
+- Палитра остаётся визуальными данными; solver не должен читать эти поля.
+
+Это transitional mapping, сохраняющий текущую отрисовку. Дальнейшая нормализация и дедупликация профилей возможны отдельно после появления нового renderer.
+
+### 15.5 Surfaces и symmetry
+
+- Каждая legacy membrane становится SurfaceDefinition типа polygon; anchors копируются без перестановки, `closed=true`.
+- ID поверхности детерминирован: `surface:membrane:<index>`.
+- Symmetry pairs строятся по фактическому алгоритму legacy `flipPose()`: пары `r<suffix> ↔ l<suffix>` добавляются только если оба joint ID присутствуют; затем добавляются явные legacy pairs `frHip/flHip`, `frKnee/flKnee`, `frHoof/flHoof`, `rrHip/rlHip`, `rrKnee/rlKnee`, `rrHock/rlHock`, `rrHoof/rlHoof`, `finL/finR` — также только если обе точки существуют.
+- Отражение координат по X остаётся отдельной операцией и не кодируется в паре.
+- Никакие пары не выводятся из `near/far`, порядка массива или анатомической догадки.
+
+### 15.6 Проверки до подключения к runtime
+
+Конвертер должен пройти:
+1. Все восемь species и все девять существующих presets.
+2. Успешную проверку каждого AnatomyDefinition существующим структурным валидатором.
+3. Bundle-проверку совпадения `referencePoseId` и `referencePose.id`, `anatomyId` и `anatomy.id`.
+4. Полное совпадение множества joint IDs и pose point IDs для встроенных presets; никаких пропущенных или добавленных точек.
+5. Сохранение parent topology через сегменты и сохранение порядка membrane anchors.
+6. Точное сравнение migrated constraints с legacy flex/hyperext/bendSign и вычислением neutral angles, включая ±180° и неопределённые проекции.
+7. Проверку symmetry pairs по результату фактического `flipPose()`, а не только по количеству пар.
+8. Проверку отсутствия мутации исходного species и его preset.
+9. Отдельные golden/characterization tests на визуальные параметры для mannequin и обычного режима.
+10. Отдельный тест, что конвертер не меняет legacy localStorage и JSON экспорт.
+
+До прохождения этих проверок конвертер остаётся изолированным migration utility; текущий UI, localStorage, экспорт и solver продолжают использовать legacy species.
