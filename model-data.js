@@ -126,9 +126,10 @@ export const SPECIES = [
     label: "Антро",
     blurb: "Морда, хвост, скакательные суставы",
     joints: [
-      ...humanJoints.map((j) =>
-        j.id === "rAnkle" ? { ...j, parent: "rHock" } : j.id === "lAnkle" ? { ...j, parent: "lHock" } : j
-      ),
+      ...humanJoints.map((j) => ({
+        ...j,
+        parent: j.id === "rAnkle" ? "rHock" : j.id === "lAnkle" ? "lHock" : j.parent,
+      })),
       ...anthroExtra,
     ],
     membranes: [],
@@ -208,9 +209,10 @@ export const SPECIES = [
     label: "Получеловек",
     blurb: "Человеческий верх, звериные ноги и хвост",
     joints: [
-      ...humanJoints.map((j) =>
-        j.id === "rAnkle" ? { ...j, parent: "rHock" } : j.id === "lAnkle" ? { ...j, parent: "lHock" } : j
-      ),
+      ...humanJoints.map((j) => ({
+        ...j,
+        parent: j.id === "rAnkle" ? "rHock" : j.id === "lAnkle" ? "lHock" : j.parent,
+      })),
       J("rHock", "Пр. скакательный", "rKnee", 70, 8, "leg", 0.018),
       J("lHock", "Лев. скакательный", "lKnee", 70, 8, "leg", 0.018, -1),
       J("tail1", "Хвост 1", "pelvis", 50, 18, "tail", 0.018),
