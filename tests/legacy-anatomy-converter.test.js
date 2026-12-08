@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, KIND_COLOR } from "../model-data.js";
-import { flipPose, tryPoseRestAngles } from "../model-lib.js";
+import { flipPose, tryPoseRestAngles, poseJson } from "../model-lib.js";
 import { validateAnatomyDefinition } from "../anatomy-model.js";
 import { convertLegacySpecies } from "../legacy-anatomy-converter.js";
 
@@ -195,4 +195,43 @@ test("converter rejects presets without labels", () => {
   const result = convertLegacySpecies(species);
   assert.equal(result.valid, false);
   assert.ok(result.errors.some((error) => error.code === "INVALID_LEGACY_PRESET_LABEL"));
+});
+
+test("valid conversion preserves source presets and leaves legacy JSON export unchanged", () => {
+  for (const species of SPECIES) {
+    const before = JSON.stringify(species);
+    const exportsBefore = species.presets.map((preset) =>
+      poseJson(species, preset.pose, 1024, 768),
+    );
+    const result = convertLegacySpecies(species);
+    assert.equal(result.valid, true);
+    assert.equal(JSON.stringify(species), before, species.id + " source mutation");
+    assert.deepEqual(
+      result.poses.map((pose) => pose.jointPositions),
+      species.presets.map((preset) => preset.pose),
+      species.id + " pose data",
+    );
+    assert.deepEqual(
+      species.presets.map((preset) => poseJson(species, preset.pose, 1024, 768)),
+      exportsBefore,
+      species.id + " legacy export",
+    );
+  }
+});
+
+test("converter preserves the exact legacy surface visual style", () => {
+  const expected = {
+    fill: "rgba(150, 130, 200, 0.35)",
+    stroke: "rgba(210, 200, 240, 0.7)",
+    strokeWidthScale: 0.003,
+    minimumStrokeWidth: 1,
+  };
+  for (const species of SPECIES) {
+    const result = convertLegacySpecies(species);
+    assert.ok(result.valid);
+    assert.deepEqual(result.visualProfiles.surfaces, species.membranes.map((_, index) => ({
+      id: "visual:surface:membrane:" + index,
+      ...expected,
+    })));
+  }
 });
