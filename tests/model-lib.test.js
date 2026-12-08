@@ -1,7 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, clonePose } from "../model-data.js";
-import { dragJoint, flipPose, nearest, normalizeStoredPose, poseJson, poseRestAngles, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
+import { dragJoint, flipPose, nearest, normalizeStoredPose, normalizeStoredRotation, poseJson, poseRestAngles, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
+
+test("stored rotations migrate the legacy Z field and normalize all axes", () => {
+  assert.deepEqual(normalizeStoredRotation({ rotation: 270 }), {
+    rotX: 0, rotY: 0, rotZ: -90,
+  });
+  assert.deepEqual(normalizeStoredRotation({ rotX: 190, rotY: -200, rotZ: 45, rotation: 90 }), {
+    rotX: -170, rotY: 160, rotZ: 45,
+  });
+  assert.deepEqual(normalizeStoredRotation({ rotX: "90", rotY: Infinity, rotation: NaN }), {
+    rotX: 0, rotY: 0, rotZ: 0,
+  });
+  assert.deepEqual(normalizeStoredRotation(null), {
+    rotX: 0, rotY: 0, rotZ: 0,
+  });
+});
 
 test("all built-in species presets define every required joint", () => {
   for (const species of SPECIES) {
