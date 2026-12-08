@@ -107,10 +107,10 @@ function loadStored() {
         species = spec;
         basePose = clonePose(data.pose);
         // Older saves used one Z-axis field named "rotation".
-        rotX = Number.isFinite(data.rotX) ? data.rotX : 0;
-        rotY = Number.isFinite(data.rotY) ? data.rotY : 0;
-        rotZ = Number.isFinite(data.rotZ) ? data.rotZ :
-          (Number.isFinite(data.rotation) ? data.rotation : 0);
+        rotX = wrap180(Number.isFinite(data.rotX) ? data.rotX : 0);
+        rotY = wrap180(Number.isFinite(data.rotY) ? data.rotY : 0);
+        rotZ = wrap180(Number.isFinite(data.rotZ) ? data.rotZ :
+          (Number.isFinite(data.rotation) ? data.rotation : 0));
         pose = rotatePose3D(basePose, rotX, rotY, rotZ);
         lengths = restLengths(spec, pose);
         presetId = species.presets[0].id;
@@ -123,9 +123,6 @@ function loadStored() {
     if (typeof data.limits === "boolean") limits = data.limits;
     if (typeof data.mannequin === "boolean") mannequin = data.mannequin;
     if (typeof data.labels === "boolean") labels = data.labels;
-    if (typeof data.rotX === "number") rotX = data.rotX;
-    if (typeof data.rotY === "number") rotY = data.rotY;
-    if (typeof data.rotZ === "number") rotZ = data.rotZ;
   } catch {
     /* ignore */
   }
