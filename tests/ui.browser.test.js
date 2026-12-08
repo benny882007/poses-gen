@@ -247,7 +247,10 @@ test("lost pointer capture ends dragging without further pose mutations", async 
   const hasCapture = await canvas.evaluate((element) => element.hasPointerCapture(1));
   assert.equal(hasCapture, true, "drag should own pointer capture");
 
-  await canvas.evaluate((element) => element.releasePointerCapture(1));
+  await canvas.evaluate((element) => new Promise((resolve) => {
+    element.addEventListener("lostpointercapture", resolve, { once: true });
+    element.releasePointerCapture(1);
+  }));
   const afterRelease = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).pose);
   await page.mouse.move(point.x + 54, point.y + 40);
   const afterFurtherMove = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).pose);
