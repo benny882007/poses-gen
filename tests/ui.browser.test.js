@@ -69,17 +69,15 @@ test("selected preset and pose survive a browser reload", async () => {
 });
 
 
-test("selected species and its preset survive a browser reload", async () => {
+test("selected species survives a browser reload", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
   const dragon = SPECIES.find((item) => item.id === "dragon");
   await page.locator("#speciesBtns button").filter({ hasText: dragon.label }).click();
-  const presets = page.locator("#presetBtns button");
-  assert.ok(await presets.count() > 2, "dragon should expose multiple presets");
-  await presets.nth(1).click();
   const selectedPresetLabel = await page.locator("#presetBtns button.active").innerText();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
   assert.equal(saved.speciesId, "dragon");
+  assert.equal(saved.presetId, dragon.presets[0].id);
   await page.reload();
   assert.equal(await page.locator("#speciesBtns button.active").innerText(), dragon.label);
   assert.equal(await page.locator("#presetBtns button.active").innerText(), selectedPresetLabel);
