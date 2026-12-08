@@ -62,6 +62,22 @@ test("dragging a child preserves its own depth and descendants' depth", () => {
   assert.equal(moved.tip.z, 0.8);
 });
 
+test("dragging a joint preserves its 3D bone length when depth differs", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null, flex: 0 },
+      { id: "child", parent: "root", flex: 180 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.2, z: -0.2 },
+    child: { x: 0.4, y: 0.2, z: 0.2 },
+  };
+  const lengths = restLengths(species, pose);
+  const moved = dragJoint(species, pose, lengths, "child", 0.2, 0.5, false);
+  assert.ok(Math.abs(restLengths(species, moved).child - lengths.child) < 1e-10);
+});
+
 test("flipPose mirrors X while preserving depth", () => {
   const species = { joints: [{ id: "root", parent: null }] };
   const flipped = flipPose(species, { root: { x: 0.2, y: 0.4, z: 0.75 } });
