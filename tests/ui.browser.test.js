@@ -60,14 +60,11 @@ test("selected preset and pose survive a browser reload", async () => {
   assert.ok(await presetButtons.count() > 1, "human species should provide multiple presets");
   await presetButtons.nth(1).click();
   const selectedLabel = await page.locator("#presetBtns button.active").innerText();
+  const savedPresetId = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).presetId);
   await page.reload();
   assert.equal(await page.locator("#presetBtns button.active").innerText(), selectedLabel);
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
-  assert.ok(stored.presetId);
-  assert.equal(stored.presetId, await page.locator("#presetBtns button.active").evaluate((el) => {
-    const buttons = [...document.querySelectorAll("#presetBtns button")];
-    return buttons.indexOf(el);
-  }).then((index) => stored.presetId));
+  const restoredPresetId = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).presetId);
+  assert.equal(restoredPresetId, savedPresetId);
   assert.deepEqual(errors, []);
   await page.close();
 });
