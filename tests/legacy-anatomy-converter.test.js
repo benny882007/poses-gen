@@ -226,7 +226,7 @@ test("converter preserves zero and unbounded non-negative legacy angle limits", 
   assert.equal(zero.valid, true);
   const zeroConstraint = zero.anatomy.constraints.find((item) => item.id === "constraint:head");
   assert.equal(zeroConstraint.maxAngle, 0);
-  assert.equal(zeroConstraint.minAngle, 0);
+  assert.ok(zeroConstraint.minAngle === 0);
 });
 
 test("converter rejects presets without labels", () => {
