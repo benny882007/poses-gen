@@ -148,7 +148,7 @@ function saveStored() {
   } catch {
     if (!storageWarningShown) {
       storageWarningShown = true;
-      setStatus("Не удалось сохранить изменения в браузере. Экспортируй позу в JSON, чтобы не потерять её.");
+      setStatus(statusText);
     }
   }
 }
@@ -275,7 +275,9 @@ function updateSizeSelect() {
 
 function setStatus(text) {
   statusText = text;
-  els.status.textContent = text;
+  els.status.textContent = storageWarningShown
+    ? `${text} Предупреждение: не удалось сохранить изменения в браузере. Экспортируй позу в JSON, чтобы не потерять её.`
+    : text;
 }
 
 // ---------- Species / preset ----------
