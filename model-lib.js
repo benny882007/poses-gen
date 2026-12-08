@@ -28,6 +28,18 @@ export function normalizeStoredPose(species, candidate) {
     }
   }
 
+  // Keep valid unknown joints too: an older app version must not erase
+  // coordinates written by a newer version when it saves the project again.
+  const knownIds = new Set(species.joints.map((joint) => joint.id));
+  for (const [id, point] of Object.entries(candidate)) {
+    if (
+      knownIds.has(id) || !point || typeof point !== "object" ||
+      !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+      (point.z !== undefined && !Number.isFinite(point.z))
+    ) continue;
+    normalized[id] = { x: point.x, y: point.y, z: point.z ?? 0 };
+  }
+
   return validPoints > 0 ? normalized : null;
 }
 
