@@ -223,6 +223,7 @@ export function convertLegacySpecies(species) {
       incomingSegmentId: segmentIdForJoint(pivot.id),
       outgoingSegmentId: segmentIdForJoint(child.id),
       type: "hinge",
+      referenceFrame: "pose-xy",
       minAngle: -(child.hyperext ?? 0),
       maxAngle: child.flex ?? 180,
       bendDirection: child.bendSign === -1 ? "negative" : "positive",
