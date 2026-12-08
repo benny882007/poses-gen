@@ -671,10 +671,11 @@ Legacy `kind/thick` используются не только для сегме
 3. Bundle-проверку совпадения `referencePoseId` и `referencePose.id`, `anatomyId` и `anatomy.id`.
 4. Полное совпадение множества joint IDs и pose point IDs для встроенных presets; никаких пропущенных или добавленных точек.
 5. Сохранение parent topology через сегменты и сохранение порядка membrane anchors.
-6. Точное сравнение migrated constraints с legacy flex/hyperext/bendSign и вычислением neutral angles, включая ±180° и неопределённые проекции.
+6. Точное сравнение migrated constraints с legacy flex/hyperext/bendSign и вычислением neutral angles, включая точные ±180°, переходы через wrap boundary, нулевые пределы и пределы больше 180°.
 7. Проверку symmetry pairs по результату фактического `flipPose()`, а не только по количеству пар.
-8. Проверку отсутствия мутации исходного species и его preset.
-9. Отдельные golden/characterization tests на визуальные параметры для mannequin и обычного режима.
-10. Отдельный тест, что конвертер не меняет legacy localStorage и JSON экспорт.
+8. Проверку сохранения корректных дополнительных pose points, отсутствующих в текущем списке joints, и отказа на некорректных дополнительных точках.
+9. Проверку отсутствия мутации исходного species и его preset.
+10. Отдельные golden/characterization tests на визуальные параметры для mannequin и обычного режима.
+11. Отдельный тест, что конвертер не меняет legacy localStorage и JSON экспорт.
 
 До прохождения этих проверок конвертер остаётся изолированным migration utility; текущий UI, localStorage, экспорт и solver продолжают использовать legacy species.
