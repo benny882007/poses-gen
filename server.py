@@ -13,30 +13,13 @@ DIR = Path(__file__).parent.resolve()
 # The local editor needs only these four files. In particular, do not expose
 # repository metadata, development files, tests, or local configuration.
 ALLOWED_FILES = {"index.html", "model-data.js", "model-lib.js", "ui.js"}
-NOT_FOUND = DIR / "__pose_studio_not_found__"
-
-
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(DIR), **kwargs)
 
-    def translate_path(self, path):
-        translated = Path(super().translate_path(path)).resolve()
-        try:
-            relative = translated.relative_to(DIR)
-        except ValueError:
-            return str(NOT_FOUND)
-
-        if relative == Path("."):
-            return str(DIR)
-        if relative.as_posix() not in ALLOWED_FILES:
-            return str(NOT_FOUND)
-        return str(translated)
-
     def send_head(self):
         # Validate the resolved target before SimpleHTTPRequestHandler can
-        # serve it. This also prevents a blocked request from accidentally
-        # exposing a real file at the old NOT_FOUND sentinel path.
+        # serve it, including symlinks and traversal attempts.
         translated = Path(super().translate_path(self.path)).resolve()
         try:
             relative = translated.relative_to(DIR)
