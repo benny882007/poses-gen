@@ -34,7 +34,7 @@ class ServerTests(unittest.TestCase):
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         try:
             thread.start()
-            for path in ("/index.html", "/model-data.js", "/model-lib.js", "/ui.js"):
+            for path in ("/index.html", "/model-data.js", "/model-lib.js", "/history.js", "/ui.js"):
                 with self.subTest(path=path):
                     with urlopen(
                         f"http://127.0.0.1:{httpd.server_address[1]}{path}",
