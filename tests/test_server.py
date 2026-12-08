@@ -1,3 +1,4 @@
+import http.client
 import threading
 import unittest
 from urllib.error import HTTPError
@@ -66,6 +67,35 @@ class ServerTests(unittest.TestCase):
                             timeout=3,
                         )
                     self.assertEqual(error.exception.code, 404)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=3)
+
+
+    def test_encoded_traversal_paths_cannot_reach_repository_files(self):
+        httpd = server.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        paths = (
+            "/%2e%2e/server.py",
+            "/..%2fserver.py",
+            "/%2e%2e%2fserver.py",
+            "/%252e%252e%252fserver.py",
+        )
+        try:
+            thread.start()
+            for path in paths:
+                with self.subTest(path=path):
+                    connection = http.client.HTTPConnection(
+                        "127.0.0.1", httpd.server_address[1], timeout=3
+                    )
+                    try:
+                        connection.request("GET", path)
+                        response = connection.getresponse()
+                        self.assertEqual(response.status, 404)
+                        response.read()
+                    finally:
+                        connection.close()
         finally:
             httpd.shutdown()
             httpd.server_close()
