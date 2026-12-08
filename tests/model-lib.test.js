@@ -344,6 +344,7 @@ test("mirrored digitigrade legs and mermaid fin lobes use opposite flexion signs
       rAnkle: 1, lAnkle: -1,
     },
     mermaid: { finL: 1, finR: -1 },
+    beast: { lHock: 1 }, // side-view fore/hind limb chains are staggered, not mirrored
   };
   for (const [speciesId, expected] of Object.entries(cases)) {
     const species = SPECIES.find((item) => item.id === speciesId);
