@@ -363,6 +363,14 @@ function cancelDrag() {
   }
 }
 
+function cancelActiveDrag() {
+  if (dragId === null) return;
+  cancelDrag();
+  basePose = clonePose(pose);
+  saveStored();
+  paint();
+}
+
 function onDown(e) {
   if (dragId !== null) return;
   const { x, y } = pointerPos(e);
@@ -510,6 +518,11 @@ function attachListeners() {
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onUp);
   canvas.addEventListener("lostpointercapture", onUp);
+  // A tab switch or browser focus loss must not leave a stale drag active.
+  window.addEventListener("blur", cancelActiveDrag);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelActiveDrag();
+  });
 }
 
 // ---------- Start ----------
