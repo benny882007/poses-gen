@@ -638,6 +638,31 @@ test("forward-compatible joints survive restore, 3D rotation, flip, and JSON exp
   assert.ok(Math.abs(exported.extraJoints.futureTail.z - roundTripped.futureTail.z) < 1e-12);
 });
 
+test("strict neutral-angle normalization preserves signed pi boundaries and wraps across them", () => {
+  const species = { joints: [
+    { id: "root", parent: null, bendSign: 1 },
+    { id: "pivot", parent: "root", bendSign: 1 },
+    { id: "tip", parent: "pivot", bendSign: 1 },
+  ] };
+  const makePose = (incoming, outgoing) => {
+    const pivot = { x: Math.cos(incoming), y: Math.sin(incoming) };
+    return {
+      root: { x: 0, y: 0 }, pivot,
+      tip: { x: pivot.x + Math.cos(outgoing), y: pivot.y + Math.sin(outgoing) },
+    };
+  };
+  const positivePi = tryPoseRestAngles(species, makePose(0, Math.PI));
+  const negativePi = tryPoseRestAngles(species, makePose(0, -Math.PI));
+  assert.equal(positivePi.error, null);
+  assert.equal(negativePi.error, null);
+  assert.equal(positivePi.angles.tip, 180);
+  assert.equal(negativePi.angles.tip, -180);
+  const plusAcross = tryPoseRestAngles(species, makePose(179 * Math.PI / 180, -179 * Math.PI / 180));
+  const minusAcross = tryPoseRestAngles(species, makePose(-179 * Math.PI / 180, 179 * Math.PI / 180));
+  assert.ok(Math.abs(plusAcross.angles.tip - 2) < 1e-10);
+  assert.ok(Math.abs(minusAcross.angles.tip + 2) < 1e-10);
+});
+
 test("rest-angle normalization preserves the legacy +180 and -180 boundary signs", () => {
   const species = {
     joints: [
@@ -1009,6 +1034,34 @@ test("strict drag safely rejects a cyclic descendant topology", () => {
   assert.equal(result.error.code, "invalid-topology");
 });
 
+
+test("strict drag preserves zero and greater-than-180-degree legacy hinge limits", () => {
+  const species = { joints: [
+    { id: "root" },
+    { id: "pivot", parent: "root" },
+    { id: "tip", parent: "pivot", flex: 720, hyperext: 540, bendSign: 1 },
+  ] };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0 },
+  };
+  const target = 170 * Math.PI / 180;
+  const wide = tryDragJoint(species, pose, "tip",
+    pose.pivot.x + 0.2 * Math.cos(target),
+    pose.pivot.y + 0.2 * Math.sin(target), true, { tip: 0 });
+  assert.equal(wide.status, "applied");
+  const actual = Math.atan2(wide.pose.tip.y - wide.pose.pivot.y,
+    wide.pose.tip.x - wide.pose.pivot.x) * 180 / Math.PI;
+  assert.ok(Math.abs(actual - 170) < 1e-8);
+
+  species.joints[2].flex = 0;
+  species.joints[2].hyperext = 0;
+  const zero = tryDragJoint(species, pose, "tip", 0.4, 0.7, true, { tip: 0 });
+  assert.equal(zero.status, "applied");
+  assert.ok(Math.abs(zero.pose.tip.x - 0.6) < 1e-12);
+  assert.ok(Math.abs(zero.pose.tip.y - 0.5) < 1e-12);
+});
 
 test("strict drag rejects out-of-range neutral angles before wrapping", () => {
   const species = {
