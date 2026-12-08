@@ -25,6 +25,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install development dependencies
+        run: npm install
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
       - name: Check JavaScript syntax
         run: |
           node --check model-data.js
@@ -33,6 +37,8 @@ jobs:
           node --check tests/model-lib.test.js
       - name: Run model regression tests
         run: npm test
+      - name: Run browser UI tests
+        run: npm run test:browser
       - name: Run local server smoke tests
         run: python -m unittest discover -s tests -p 'test_server.py' -v
       - name: Compile Python server
