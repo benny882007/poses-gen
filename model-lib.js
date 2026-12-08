@@ -362,6 +362,21 @@ export function renderPose(ctx, species, poseMap, w, h, opts) {
 }
 
 export function poseJson(species, poseMap, w, h) {
+  const knownIds = new Set(species.joints.map((joint) => joint.id));
+  const extraJoints = {};
+  for (const [id, point] of Object.entries(poseMap)) {
+    if (
+      knownIds.has(id) || !point ||
+      !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+      (point.z !== undefined && !Number.isFinite(point.z))
+    ) continue;
+    extraJoints[id] = {
+      x: point.x * w,
+      y: point.y * h,
+      z: point.z ?? 0,
+    };
+  }
+
   return {
     species: species.id,
     width: w,
@@ -375,6 +390,7 @@ export function poseJson(species, poseMap, w, h) {
       y: (poseMap[j.id] && poseMap[j.id].y !== undefined ? poseMap[j.id].y : 0) * h,
       z: (poseMap[j.id] && poseMap[j.id].z !== undefined ? poseMap[j.id].z : 0),
     })),
+    ...(Object.keys(extraJoints).length ? { extraJoints } : {}),
   };
 }
 
