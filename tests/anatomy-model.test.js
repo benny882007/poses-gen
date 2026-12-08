@@ -173,3 +173,27 @@ test("validator rejects invalid optional anatomy fields and segment lengths", ()
   assert.ok(codes.includes("INVALID_OPTIONAL_STRING"));
   assert.ok(codes.includes("INVALID_CONSTRAINT_TYPE"));
 });
+
+test("validator handles deep joint chains without recursive stack growth", () => {
+  const count = 20000;
+  const joints = Array.from({ length: count }, (_, index) => ({
+    id: "joint-" + index,
+    label: "Joint " + index,
+  }));
+  const segments = Array.from({ length: count - 1 }, (_, index) => ({
+    id: "segment-" + index,
+    fromJointId: "joint-" + index,
+    toJointId: "joint-" + (index + 1),
+  }));
+  const result = validateAnatomyDefinition({
+    id: "deep-rig",
+    label: "Deep rig",
+    schemaVersion: 1,
+    joints,
+    segments,
+    constraints: [],
+    surfaces: [],
+    symmetryPairs: [],
+  });
+  assert.deepEqual(result, { valid: true, errors: [] });
+});
