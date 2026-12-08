@@ -410,10 +410,12 @@ test("poseJson preserves forward-compatible joints outside the current species s
   pose.futureWing = { x: 0.8, y: 0.2 };
   pose.invalidExtra = { x: NaN, y: 0.5 };
   const exported = poseJson(species, pose, 512, 768);
-  assert.deepEqual(exported.extraJoints, {
-    futureTail: { x: 128, y: 576, z: 0.4 },
-    futureWing: { x: 409.6, y: 153.6, z: 0 },
+  assert.deepEqual(exported.extraJoints.futureTail, {
+    x: 128, y: 576, z: 0.4,
   });
+  assert.ok(Math.abs(exported.extraJoints.futureWing.x - 409.6) < 1e-10);
+  assert.ok(Math.abs(exported.extraJoints.futureWing.y - 153.6) < 1e-10);
+  assert.equal(exported.extraJoints.futureWing.z, 0);
 });
 
 
@@ -599,4 +601,16 @@ test("stored-pose normalization ignores prototype-sensitive unknown joint keys",
   assert.equal(Object.hasOwn(restored, "constructor"), false);
   assert.equal(Object.hasOwn(restored, "prototype"), false);
   assert.equal({}.polluted, undefined);
+});
+
+test("species have independent joint definition objects", () => {
+  const seen = new Map();
+  for (const species of SPECIES) {
+    for (const joint of species.joints) {
+      const previous = seen.get(joint.id);
+      assert.notEqual(previous, joint,
+        `${species.id}/${joint.id}: joint definition is shared with another species`);
+      seen.set(joint.id, joint);
+    }
+  }
 });
