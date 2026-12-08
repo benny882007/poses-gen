@@ -126,6 +126,8 @@ test("failed localStorage writes show a one-time warning without blocking editin
 
   await speciesButtons.nth(2).click();
   assert.equal(await page.locator("#speciesBtns button.active").innerText(), secondSpeciesLabel);
+  assert.match(await page.locator("#status").textContent(), /не удалось сохранить изменения в браузере/i);
+  assert.match(await page.locator("#status").textContent(), /Экспортируй позу в JSON/);
   assert.equal(await page.evaluate(() => window.__poseStorageWriteAttempts), 2);
   assert.deepEqual(errors, []);
   await page.close();
