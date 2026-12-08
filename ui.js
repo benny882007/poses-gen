@@ -377,6 +377,7 @@ function setStatus(text) {
 
 // ---------- Species / preset ----------
 function loadSpecies(id) {
+  if (id === speciesId) return;
   finishHistoryGroup();
   finishActiveDrag();
   const spec = speciesById(id);
