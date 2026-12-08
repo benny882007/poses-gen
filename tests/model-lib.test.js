@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, clonePose } from "../model-data.js";
-import { dragJoint, flipPose, nearest, poseJson, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
+import { dragJoint, flipPose, nearest, normalizeStoredPose, poseJson, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
 
 test("all built-in species presets define every required joint", () => {
   for (const species of SPECIES) {
@@ -92,6 +92,45 @@ test("dragging a joint to its reference-pose position does not clamp it", () => 
         `${species.id}/${joint.id}: reference Y changed`);
     }
   }
+});
+
+
+test("stored-pose normalization preserves old joints and fills newly added joints", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const fallback = species.presets[0].pose;
+  const saved = {
+    pelvis: { x: 0.21, y: 0.31 },
+    head: { x: 0.72, y: 0.18, z: 0.4 },
+    removedFromCurrentSchema: { x: 99, y: 99 },
+  };
+  const restored = normalizeStoredPose(species, saved);
+  assert.ok(restored);
+  assert.deepEqual(restored.pelvis, { x: 0.21, y: 0.31, z: 0 });
+  assert.deepEqual(restored.head, { x: 0.72, y: 0.18, z: 0.4 });
+  assert.deepEqual(restored.rShoulder, {
+    x: fallback.rShoulder.x, y: fallback.rShoulder.y, z: 0,
+  });
+  assert.equal(Object.hasOwn(restored, "removedFromCurrentSchema"), false);
+});
+
+test("stored-pose normalization rejects empty or wholly invalid poses", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  assert.equal(normalizeStoredPose(species, null), null);
+  assert.equal(normalizeStoredPose(species, {}), null);
+  assert.equal(normalizeStoredPose(species, {
+    pelvis: { x: "0.5", y: 0.5 },
+  }), null);
+});
+
+test("stored-pose normalization replaces malformed points without losing valid ones", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const restored = normalizeStoredPose(species, {
+    pelvis: { x: 0.25, y: 0.75, z: 0.2 },
+    head: { x: NaN, y: 0.2 },
+  });
+  assert.ok(restored);
+  assert.deepEqual(restored.pelvis, { x: 0.25, y: 0.75, z: 0.2 });
+  assert.deepEqual(restored.head, species.presets[0].pose.head);
 });
 
 test("clonePose preserves the depth coordinate", () => {
