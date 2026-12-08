@@ -1058,7 +1058,8 @@ test("strict drag preserves zero and greater-than-180-degree legacy hinge limits
   species.joints[2].flex = 0;
   species.joints[2].hyperext = 0;
   const zero = tryDragJoint(species, pose, "tip", 0.4, 0.7, true, { tip: 0 });
-  assert.equal(zero.status, "applied");
+  assert.equal(zero.status, "unchanged");
+  assert.equal(zero.pose, pose);
   assert.ok(Math.abs(zero.pose.tip.x - 0.6) < 1e-12);
   assert.ok(Math.abs(zero.pose.tip.y - 0.5) < 1e-12);
 });
