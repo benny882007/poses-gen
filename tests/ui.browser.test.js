@@ -68,6 +68,28 @@ test("selected preset and pose survive a browser reload", async () => {
   await page.close();
 });
 
+
+test("selected species and its preset survive a browser reload", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  const dragon = SPECIES.find((item) => item.id === "dragon");
+  await page.locator("#speciesBtns button").filter({ hasText: dragon.label }).click();
+  const presets = page.locator("#presetBtns button");
+  assert.ok(await presets.count() > 2, "dragon should expose multiple presets");
+  await presets.nth(1).click();
+  const selectedPresetLabel = await page.locator("#presetBtns button.active").innerText();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(saved.speciesId, "dragon");
+  await page.reload();
+  assert.equal(await page.locator("#speciesBtns button.active").innerText(), dragon.label);
+  assert.equal(await page.locator("#presetBtns button.active").innerText(), selectedPresetLabel);
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(restored.speciesId, "dragon");
+  assert.equal(restored.presetId, saved.presetId);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("malformed and non-object localStorage values do not break startup", async () => {
   for (const value of ["{", "null", "[]", "42", '"text"']) {
     const { page, errors } = await newPage();
