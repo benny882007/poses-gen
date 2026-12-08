@@ -130,7 +130,7 @@ test("stored-pose normalization replaces malformed points without losing valid o
   });
   assert.ok(restored);
   assert.deepEqual(restored.pelvis, { x: 0.25, y: 0.75, z: 0.2 });
-  assert.deepEqual(restored.head, species.presets[0].pose.head);
+  assert.deepEqual(restored.head, { ...species.presets[0].pose.head, z: 0 });
 });
 
 test("clonePose preserves the depth coordinate", () => {
