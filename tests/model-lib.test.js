@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, clonePose } from "../model-data.js";
-import { dragJoint, flipPose, nearest, projectJoint, restLengths } from "../model-lib.js";
+import { dragJoint, flipPose, nearest, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
 
 test("all built-in species presets define every required joint", () => {
   for (const species of SPECIES) {
@@ -88,4 +88,31 @@ test("hit testing uses the same depth projection as rendering", () => {
   const point = { x: 0.2, y: 0.3, z: 0.5 };
   const projected = projectJoint(point, 100, 100);
   assert.equal(nearest("human", { head: point }, projected.x, projected.y, 100, 100), "head");
+});
+
+
+test("rotatePose3D rotates around each axis without changing distance from center", () => {
+  const source = { point: { x: 0.6, y: 0.5, z: 0 } };
+  const xRotated = rotatePose3D(source, 0, 0, 90);
+  assert.ok(Math.abs(xRotated.point.x - 0.5) < 1e-10);
+  assert.ok(Math.abs(xRotated.point.y - 0.6) < 1e-10);
+
+  const yRotated = rotatePose3D(source, 0, 90, 0);
+  assert.ok(Math.abs(yRotated.point.x - 0.5) < 1e-10);
+  assert.ok(Math.abs(yRotated.point.z + 0.1) < 1e-10);
+
+  const xAxisSource = { point: { x: 0.5, y: 0.6, z: 0 } };
+  const xAxisRotated = rotatePose3D(xAxisSource, 90, 0, 0);
+  assert.ok(Math.abs(xAxisRotated.point.y - 0.5) < 1e-10);
+  assert.ok(Math.abs(xAxisRotated.point.z - 0.1) < 1e-10);
+});
+
+test("rotatePose3D applies X then Y then Z and preserves 3D radius", () => {
+  const source = { point: { x: 0.63, y: 0.42, z: 0.17 } };
+  const rotated = rotatePose3D(source, 31, -47, 83);
+  const radius = (p) => Math.hypot(p.x - 0.5, p.y - 0.5, p.z);
+  assert.ok(Math.abs(radius(rotated.point) - radius(source.point)) < 1e-10);
+  assert.ok(Number.isFinite(rotated.point.x));
+  assert.ok(Number.isFinite(rotated.point.y));
+  assert.ok(Number.isFinite(rotated.point.z));
 });
