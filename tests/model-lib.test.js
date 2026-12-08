@@ -613,3 +613,27 @@ test("species have independent joint definition objects", () => {
     }
   }
 });
+
+test("forward-compatible joints survive restore, 3D rotation, flip, and JSON export", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const source = clonePose(species.presets[0].pose);
+  source.futureTail = { x: 0.72, y: 0.61, z: 0.18 };
+
+  const restored = normalizeStoredPose(species, source);
+  assert.ok(restored);
+  const rotated = rotatePose3D(restored, 17, -23, 41);
+  assert.ok(rotated.futureTail);
+  const flipped = flipPose(species, rotated);
+  assert.ok(flipped.futureTail);
+  const roundTripped = normalizeStoredPose(species, flipped);
+  assert.ok(roundTripped);
+  assert.ok(Math.abs(roundTripped.futureTail.x - (1 - rotated.futureTail.x)) < 1e-12);
+  assert.ok(Math.abs(roundTripped.futureTail.y - rotated.futureTail.y) < 1e-12);
+  assert.ok(Math.abs(roundTripped.futureTail.z - rotated.futureTail.z) < 1e-12);
+
+  const exported = poseJson(species, roundTripped, 768, 768);
+  assert.ok(exported.extraJoints.futureTail);
+  assert.ok(Math.abs(exported.extraJoints.futureTail.x - roundTripped.futureTail.x * 768) < 1e-10);
+  assert.ok(Math.abs(exported.extraJoints.futureTail.y - roundTripped.futureTail.y * 768) < 1e-10);
+  assert.ok(Math.abs(exported.extraJoints.futureTail.z - roundTripped.futureTail.z) < 1e-12);
+});
