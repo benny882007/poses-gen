@@ -13,6 +13,11 @@ test("stored rotations migrate the legacy Z field and normalize all axes", () =>
   assert.deepEqual(normalizeStoredRotation({ rotX: "90", rotY: Infinity, rotation: NaN }), {
     rotX: 0, rotY: 0, rotZ: 0,
   });
+  assert.deepEqual(normalizeStoredRotation({ rotX: Number.MAX_VALUE, rotY: -Number.MAX_VALUE }), {
+    rotX: Number.MAX_VALUE % 360 > 180 ? Number.MAX_VALUE % 360 - 360 : Number.MAX_VALUE % 360,
+    rotY: -Number.MAX_VALUE % 360 < -180 ? -Number.MAX_VALUE % 360 + 360 : -Number.MAX_VALUE % 360,
+    rotZ: 0,
+  });
   assert.deepEqual(normalizeStoredRotation(null), {
     rotX: 0, rotY: 0, rotZ: 0,
   });
