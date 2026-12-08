@@ -31,6 +31,7 @@
       border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; text-align: left;
     }
     button:hover, select:hover { border-color: var(--primary); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
     button.primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 500; width: 100%; text-align: center; }
 button.reset-rot { background: rgba(255,255,255,0.08); color: var(--muted); font-size: 0.75rem; padding: 6px 8px; width: 100%; text-align: center; }
@@ -69,6 +70,13 @@ button.reset-rot { background: rgba(255,255,255,0.08); color: var(--muted); font
       <section>
         <p class="sec-title">Поза</p>
         <div class="btns" id="presetBtns"></div>
+      </section>
+      <section>
+        <p class="sec-title">История действий</p>
+        <div class="grid2">
+          <button id="btnUndo" type="button" disabled>↶ Отменить</button>
+          <button id="btnRedo" type="button" disabled>↷ Повторить</button>
+        </div>
       </section>
       <label class="check"><input type="checkbox" id="chkLimits" checked /> Лимиты сгиба</label>
       <label class="check"><input type="checkbox" id="chkMannequin" checked /> Объёмный манекен</label>
