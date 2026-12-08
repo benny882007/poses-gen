@@ -302,22 +302,44 @@ export function tryDragJoint(
   const joint = byId.get(id);
   if (!joint || !poseMap[id]) return rejected("missing-joint", "joint is not present in the pose");
 
-  const movedIds = [id, ...descendantIds(species, id).filter((childId) => poseMap[childId])];
+  const childrenByParent = new Map();
+  for (const definition of species.joints) {
+    if (!definition.parent) continue;
+    if (!childrenByParent.has(definition.parent)) childrenByParent.set(definition.parent, []);
+    childrenByParent.get(definition.parent).push(definition.id);
+  }
+  const movedIds = [];
+  const visited = new Set([id]);
+  const pending = [...(childrenByParent.get(id) ?? [])];
+  while (pending.length) {
+    const childId = pending.pop();
+    if (visited.has(childId)) {
+      return rejected("invalid-topology", "joint descendants contain a cycle");
+    }
+    visited.add(childId);
+    movedIds.push(childId);
+    pending.push(...(childrenByParent.get(childId) ?? []));
+  }
+  movedIds.unshift(id);
   for (const jointId of movedIds) {
     const point = poseMap[jointId];
-    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+    if (!point) {
+      return rejected("missing-descendant-point", `joint "${jointId}" is missing from the pose`);
+    }
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y) ||
         (point.z !== undefined && !Number.isFinite(point.z))) {
       return rejected("invalid-pose-point", `joint "${jointId}" has invalid coordinates`);
     }
   }
 
-  const next = {};
+  const entries = [];
   for (const [jointId, point] of Object.entries(poseMap)) {
-    if (!point || typeof point !== "object") {
+    if (!point || typeof point !== "object" || Array.isArray(point)) {
       return rejected("invalid-pose-point", `joint "${jointId}" has invalid coordinates`);
     }
-    next[jointId] = { ...point, z: point.z ?? 0 };
+    entries.push([jointId, { ...point, z: point.z ?? 0 }]);
   }
+  const next = Object.fromEntries(entries);
 
   const old = { ...next[id] };
   const parent = joint.parent ? next[joint.parent] : null;
@@ -365,48 +387,56 @@ export function tryDragJoint(
 
     let angle = Math.atan2(targetY, targetX);
     const pivot = byId.get(joint.parent);
-    const grandparent = pivot?.parent ? next[pivot.parent] : null;
-    if (limits && pivot?.parent && grandparent) {
-      const incomingX = parent.x - grandparent.x;
-      const incomingY = parent.y - grandparent.y;
-      const incomingLength = Math.hypot(incomingX, incomingY);
-      if (incomingLength <= epsilon) {
+    if (limits && pivot?.parent) {
+      const grandparent = next[pivot.parent];
+      if (!grandparent || ![grandparent.x, grandparent.y].every(Number.isFinite)) {
         warnings.push({
-          code: "undefined-incoming-direction",
+          code: "missing-incoming-reference",
           jointId: id,
-          message: "angular limit skipped because incoming XY direction is undefined",
+          message: "angular limit skipped because the incoming reference point is missing or invalid",
         });
       } else {
-        const incomingAngle = Math.atan2(incomingY, incomingX);
-        let neutralAngle;
-        if (restAngles !== null) {
-          if (!Number.isFinite(restAngles?.[id])) {
-            warnings.push({
-              code: "undefined-neutral-angle",
-              jointId: id,
-              message: "angular limit skipped because the reference angle is undefined",
-            });
-          } else {
-            neutralAngle = restAngles[id] * RAD;
-          }
+        const incomingX = parent.x - grandparent.x;
+        const incomingY = parent.y - grandparent.y;
+        const incomingLength = Math.hypot(incomingX, incomingY);
+        if (incomingLength <= epsilon) {
+          warnings.push({
+            code: "undefined-incoming-direction",
+            jointId: id,
+            message: "angular limit skipped because incoming XY direction is undefined",
+          });
         } else {
-          neutralAngle = (joint.restAngle ?? 0) * RAD;
-        }
-
-        if (neutralAngle !== undefined) {
-          const flex = joint.flex ?? 180;
-          const hyperext = joint.hyperext ?? 0;
-          if (!Number.isFinite(neutralAngle) || !Number.isFinite(flex) ||
-              !Number.isFinite(hyperext) || flex < 0 || hyperext < 0) {
-            return rejected("invalid-constraint", "hinge angle and limits must be finite and non-negative", warnings);
+          const incomingAngle = Math.atan2(incomingY, incomingX);
+          let neutralAngle;
+          if (restAngles !== null) {
+            if (!Number.isFinite(restAngles?.[id])) {
+              warnings.push({
+                code: "undefined-neutral-angle",
+                jointId: id,
+                message: "angular limit skipped because the reference angle is undefined",
+              });
+            } else {
+              neutralAngle = restAngles[id] * RAD;
+            }
+          } else {
+            neutralAngle = (joint.restAngle ?? 0) * RAD;
           }
-          const bendSign = joint.bendSign === -1 ? -1 : 1;
-          const delta = wrap(angle - incomingAngle);
-          const relativeDelta = wrap(delta * bendSign - neutralAngle);
-          const minAngle = -hyperext * RAD;
-          const maxAngle = flex * RAD;
-          const limitedDelta = clamp(relativeDelta, minAngle, maxAngle);
-          angle = incomingAngle + (neutralAngle + limitedDelta) * bendSign;
+
+          if (neutralAngle !== undefined) {
+            const flex = joint.flex ?? 180;
+            const hyperext = joint.hyperext ?? 0;
+            if (!Number.isFinite(neutralAngle) || !Number.isFinite(flex) ||
+                !Number.isFinite(hyperext) || flex < 0 || hyperext < 0) {
+              return rejected("invalid-constraint", "hinge angle and limits must be finite and non-negative", warnings);
+            }
+            const bendSign = joint.bendSign === -1 ? -1 : 1;
+            const delta = wrap(angle - incomingAngle);
+            const relativeDelta = wrap(delta * bendSign - neutralAngle);
+            const minAngle = -hyperext * RAD;
+            const maxAngle = flex * RAD;
+            const limitedDelta = clamp(relativeDelta, minAngle, maxAngle);
+            angle = incomingAngle + (neutralAngle + limitedDelta) * bendSign;
+          }
         }
       }
     }
