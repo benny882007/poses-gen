@@ -386,3 +386,151 @@ test("successful drag after a 3D rotation commits rotation and movement together
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("one completed drag is one undo and redo step", async () => {
+  const { page, errors } = await newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(baseUrl);
+  const human = SPECIES.find((item) => item.id === "human");
+  const canvas = page.locator("#canvas");
+  const dimensions = await canvas.evaluate((el) => ({
+    width: Number.parseFloat(el.style.width),
+    height: Number.parseFloat(el.style.height),
+  }));
+  const projected = projectJoint(human.presets[0].pose.pelvis, dimensions.width, dimensions.height);
+  assert.equal(nearest("human", human.presets[0].pose, projected.x, projected.y, dimensions.width, dimensions.height), "pelvis");
+  const rect = await canvas.boundingBox();
+
+  await page.mouse.move(rect.x + projected.x, rect.y + projected.y);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + projected.x + 24, rect.y + projected.y + 18);
+  await page.mouse.up();
+  const afterDrag = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.notDeepEqual(afterDrag.pose, human.presets[0].pose);
+  assert.equal(await page.locator("#btnUndo").isEnabled(), true);
+
+  await page.locator("#btnUndo").click();
+  const undone = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(undone.pose, human.presets[0].pose);
+  assert.equal(await page.locator("#btnUndo").isEnabled(), false);
+  assert.equal(await page.locator("#btnRedo").isEnabled(), true);
+
+  await page.locator("#btnRedo").click();
+  const redone = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(redone.pose, afterDrag.pose);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("one rotation slider gesture creates one history entry", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  const slider = page.locator("#rotXSlider");
+  await slider.dispatchEvent("pointerdown", { pointerId: 1 });
+  for (const value of ["10", "20", "30"]) {
+    await slider.evaluate((el, next) => {
+      el.value = next;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+  }
+  await slider.dispatchEvent("pointerup", { pointerId: 1 });
+
+  assert.equal(await page.locator("#btnUndo").textContent(), "↶ Отменить (1)");
+  await page.locator("#btnUndo").click();
+  assert.equal(await page.locator("#rotXSlider").inputValue(), "0");
+  await page.locator("#btnRedo").click();
+  assert.equal(await page.locator("#rotXSlider").inputValue(), "30");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("undo and redo restore pose and rotation as one editor snapshot", async () => {
+  const { page, errors } = await newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(baseUrl);
+  await page.locator("#rotXSlider").evaluate((el) => {
+    el.value = "30";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const human = SPECIES.find((item) => item.id === "human");
+  const rotated = rotatePose3D(human.presets[0].pose, 30, 0, 0);
+  const canvas = page.locator("#canvas");
+  const dimensions = await canvas.evaluate((el) => ({
+    width: Number.parseFloat(el.style.width),
+    height: Number.parseFloat(el.style.height),
+  }));
+  const projected = projectJoint(rotated.pelvis, dimensions.width, dimensions.height);
+  const rect = await canvas.boundingBox();
+  await page.mouse.move(rect.x + projected.x, rect.y + projected.y);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + projected.x + 20, rect.y + projected.y + 12);
+  await page.mouse.up();
+
+  const moved = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(moved.rotX, 0);
+  await page.locator("#btnUndo").click();
+  const undone = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(undone.rotX, 30);
+  assert.deepEqual(undone.pose, human.presets[0].pose);
+
+  await page.locator("#btnRedo").click();
+  const redone = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(redone.rotX, 0);
+  assert.deepEqual(redone.pose, moved.pose);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("switching species resets undo and redo history", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#rotZSlider").evaluate((el) => {
+    el.value = "25";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.equal(await page.locator("#btnUndo").isEnabled(), true);
+
+  const dragon = SPECIES.find((item) => item.id === "dragon");
+  await page.locator("#speciesBtns button").filter({ hasText: dragon.label }).click();
+  assert.equal(await page.locator("#btnUndo").isEnabled(), false);
+  assert.equal(await page.locator("#btnRedo").isEnabled(), false);
+  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")))).speciesId, "dragon");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("history is in-memory only and starts empty after reload", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#rotZSlider").evaluate((el) => {
+    el.value = "37";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const savedBeforeReload = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(savedBeforeReload.rotZ, 37);
+  assert.equal(Object.hasOwn(savedBeforeReload, "history"), false);
+
+  await page.reload();
+  assert.equal(await page.locator("#rotZSlider").inputValue(), "37");
+  assert.equal(await page.locator("#btnUndo").isEnabled(), false);
+  assert.equal(await page.locator("#btnRedo").isEnabled(), false);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("applying a preset is one undoable operation", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  const presets = page.locator("#presetBtns button");
+  await presets.nth(1).click();
+  const selected = await page.locator("#presetBtns button.active").innerText();
+  assert.equal(await page.locator("#btnUndo").isEnabled(), true);
+
+  await page.locator("#btnUndo").click();
+  assert.match(await page.locator("#presetBtns button.active").innerText(), /Стоя/);
+  await page.locator("#btnRedo").click();
+  assert.equal(await page.locator("#presetBtns button.active").innerText(), selected);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
