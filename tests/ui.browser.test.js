@@ -57,7 +57,7 @@ test("selected preset and pose survive a browser reload", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
   const presetButtons = page.locator("#presetBtns button");
-  assert.ok(await presetButtons.count() > 1, "human species should provide multiple presets");
+  assert.ok(await presetButtons.count() > 1, `human species should provide multiple presets; page errors: ${errors.join(" | ")}`);
   await presetButtons.nth(1).click();
   const selectedLabel = await page.locator("#presetBtns button.active").innerText();
   const savedPresetId = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).presetId);
