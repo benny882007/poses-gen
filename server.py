@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Простой HTTP-сервер для Pose Studio. Node.js не нужен. Без открытия браузера."""
+"""Простой локальный HTTP-сервер для Pose Studio. Node.js не нужен."""
 import http.server
-import socketserver
 import os
+import socketserver
 from pathlib import Path
 
-PORT = 8080
+HOST = os.environ.get("POSE_STUDIO_HOST", "127.0.0.1")
+PORT = int(os.environ.get("POSE_STUDIO_PORT", "8080"))
 DIR = Path(__file__).parent.resolve()
 
 
@@ -17,12 +18,28 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         print(f"[{self.log_date_time_string()}] {args[0]}")
 
 
-os.chdir(DIR)
-with socketserver.TCPServer(("", PORT), Handler) as httpd:
-    url = f"http://127.0.0.1:{PORT}/"
-    print(f"Pose Studio → {url}")
-    print("Ctrl+C чтобы остановить")
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        print("\nОстановлено")
+class ReusableTCPServer(socketserver.TCPServer):
+    allow_reuse_address = True
+
+
+def make_server(host=HOST, port=PORT):
+    """Create the static-file server; callers own its lifecycle."""
+    return ReusableTCPServer((host, port), Handler)
+
+
+def main():
+    with make_server() as httpd:
+        host, port = httpd.server_address[:2]
+        display_host = "127.0.0.1" if host == "0.0.0.0" else host
+        print(f"Pose Studio → http://{display_host}:{port}/")
+        if host == "0.0.0.0":
+            print("Внимание: сервер доступен на всех сетевых интерфейсах.")
+        print("Ctrl+C чтобы остановить")
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            print("\\nОстановлено")
+
+
+if __name__ == "__main__":
+    main()
