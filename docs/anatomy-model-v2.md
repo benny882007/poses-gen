@@ -634,7 +634,7 @@ tryDragJoint(species, poseMap, jointId, targetX, targetY, limits, restAngles, op
 - `outgoingSegmentId = segment:p→c`;
 - `type = hinge`;
 - `minAngle = -(c.hyperext ?? 0)`;
-- `maxAngle = c.flex ?? 18`;
+- `maxAngle = c.flex ?? 180` (совпадает с fallback старого `dragJoint()`, если `flex` отсутствует);
 - `bendDirection = negative`, только если `c.bendSign === -1`; во всех остальных случаях `positive`, как в старом solver.
 
 Если у pivot нет входящего сегмента, constraint не создаётся: это сохраняет поведение старого ядра. Значения углов остаются относительными отклонениями от reference pose, а не абсолютными мировыми углами.
