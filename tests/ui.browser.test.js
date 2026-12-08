@@ -86,10 +86,11 @@ test("unknown extra pose joints survive storage normalization, edits, and reload
     rotY: 0,
     rotZ: 0,
   };
-  await page.addInitScript((value) => {
+  await page.goto(baseUrl);
+  await page.evaluate((value) => {
     localStorage.setItem("pose-studio-v2", JSON.stringify(value));
   }, saved);
-  await page.goto(baseUrl);
+  await page.reload();
   const initial = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
   assert.deepEqual(initial.pose.extensionTail, extraPoint);
 
