@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, clonePose } from "../model-data.js";
-import { dragJoint, flipPose, nearest, normalizeStoredPose, normalizeStoredRotation, poseJson, poseRestAngles, projectJoint, restLengths, rotatePose3D } from "../model-lib.js";
+import { dragJoint, flipPose, nearest, normalizeStoredPose, normalizeStoredRotation, poseJson, poseRestAngles, projectJoint, restLengths, rotatePose3D, tryDragJoint } from "../model-lib.js";
 
 test("stored rotations migrate the legacy Z field and normalize all axes", () => {
   assert.deepEqual(normalizeStoredRotation({ rotation: 270 }), {
@@ -770,3 +770,156 @@ test("legacy bone-length fallback expands a zero-length segment to 0.08 on drag"
   assert.equal(moved.child.y, 0.5);
 });
 
+
+
+test("strict drag applies a valid move without mutating its source pose", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot", flex: 180, hyperext: 180, bendSign: 1 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0, custom: "preserved" },
+    extra: { x: 0.7, y: 0.7, z: 0, marker: true },
+  };
+  const result = tryDragJoint(species, pose, "tip", 0.4, 0.7, false);
+  assert.equal(result.status, "applied");
+  assert.equal(result.error, null);
+  assert.equal(result.pose.tip.custom, "preserved");
+  assert.deepEqual(result.pose.extra, pose.extra);
+  assert.deepEqual(pose.tip, { x: 0.6, y: 0.5, z: 0, custom: "preserved" });
+  assert.ok(Math.abs(Math.hypot(
+    result.pose.tip.x - result.pose.pivot.x,
+    result.pose.tip.y - result.pose.pivot.y,
+  ) - 0.2) < 1e-12);
+});
+
+test("strict drag rejects zero 3D length without changing the source", () => {
+  const species = { joints: [{ id: "root" }, { id: "tip", parent: "root" }] };
+  const pose = {
+    root: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.4, y: 0.5, z: 0 },
+  };
+  const result = tryDragJoint(species, pose, "tip", 0.8, 0.5, false);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "zero-bone-length");
+  assert.equal(result.pose, pose);
+  assert.deepEqual(pose.tip, { x: 0.4, y: 0.5, z: 0 });
+});
+
+test("strict drag rejects a zero target direction instead of choosing atan2(0, 0)", () => {
+  const species = { joints: [{ id: "root" }, { id: "tip", parent: "root" }] };
+  const pose = {
+    root: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0 },
+  };
+  const result = tryDragJoint(species, pose, "tip", 0.4, 0.5, false);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "zero-target-direction");
+});
+
+test("strict drag allows a zero current outgoing XY projection when the target direction is defined", () => {
+  const species = { joints: [{ id: "root" }, { id: "tip", parent: "root" }] };
+  const pose = {
+    root: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.4, y: 0.5, z: 0.2 },
+  };
+  const result = tryDragJoint(species, pose, "tip", 0.7, 0.5, false);
+  assert.equal(result.status, "unchanged");
+  assert.equal(result.error, null);
+  assert.ok(result.warnings.some((warning) => warning.code === "zero-planar-length"));
+});
+
+test("strict drag skips only the local hinge when incoming XY direction is degenerate", () => {
+  const species = {
+    joints: [
+      { id: "root" },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot", flex: 20, hyperext: 10, bendSign: 1 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.4, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0.2 },
+    tip: { x: 0.6, y: 0.5, z: 0.2 },
+  };
+  const result = tryDragJoint(species, pose, "tip", 0.4, 0.7, true, { tip: 0 });
+  assert.equal(result.status, "applied");
+  assert.ok(result.warnings.some((warning) => warning.code === "undefined-incoming-direction"));
+});
+
+test("strict drag skips hinge when rotated baseline has no defined neutral angle", () => {
+  const species = {
+    joints: [
+      { id: "root" },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot", flex: 20, hyperext: 10, bendSign: 1 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.4, y: 0.5, z: 0.2 },
+  };
+  const result = tryDragJoint(species, pose, "tip", 0.4, 0.7, true, {});
+  assert.equal(result.status, "applied");
+  assert.ok(result.warnings.some((warning) => warning.code === "undefined-neutral-angle"));
+});
+
+test("strict drag rejects malformed points and non-fitting subtrees transactionally", () => {
+  const species = { joints: [{ id: "root" }, { id: "tip", parent: "root" }] };
+  const malformed = {
+    root: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: NaN, y: 0.5, z: 0 },
+  };
+  assert.equal(tryDragJoint(species, malformed, "tip", 0.8, 0.5, false).error.code,
+    "invalid-pose-point");
+
+  const oversized = {
+    root: { x: 0.5, y: 0.5, z: 0 },
+    tip: { x: 1.2, y: 0.5, z: 0 },
+    child: { x: 1.3, y: 0.5, z: 0 },
+  };
+  const branched = {
+    joints: [
+      { id: "root" },
+      { id: "tip", parent: "root" },
+      { id: "child", parent: "tip" },
+    ],
+  };
+  const result = tryDragJoint(branched, oversized, "tip", 0.8, 0.5, false);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "subtree-out-of-bounds");
+  assert.equal(result.pose, oversized);
+});
+
+test("strict drag validates epsilon and missing joints without throwing", () => {
+  const species = { joints: [{ id: "root" }] };
+  const pose = { root: { x: 0.5, y: 0.5, z: 0 } };
+  assert.equal(tryDragJoint(species, pose, "root", 0.6, 0.5, false, null, { epsilon: 0 })
+    .error.code, "invalid-epsilon");
+  assert.equal(tryDragJoint(species, pose, "missing", 0.6, 0.5, false)
+    .error.code, "missing-joint");
+});
+
+test("strict drag accepts reference-preset limbs across all eight species", () => {
+  for (const species of SPECIES) {
+    const preset = species.presets[0];
+    const joint = species.joints.find((item) => item.parent);
+    const point = preset.pose[joint.id];
+    const result = tryDragJoint(
+      species,
+      preset.pose,
+      joint.id,
+      point.x + 0.01,
+      point.y + 0.015,
+      false,
+    );
+    assert.notEqual(result.status, "rejected", species.id + "/" + joint.id);
+    assert.equal(result.error, null, species.id + "/" + joint.id);
+  }
+});
