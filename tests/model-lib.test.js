@@ -708,3 +708,65 @@ test("dragging across the angle wrap boundary keeps the small signed delta for b
   }
 });
 
+test("legacy drag uses atan2(0, 0) as the incoming angle for a zero-XY segment", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot", flex: 30, hyperext: 10, bendSign: 1 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.2, y: 0.5, z: 0.2 },
+    tip: { x: 0.4, y: 0.5, z: 0.2 },
+  };
+  const moved = dragJoint(
+    species, pose, restLengths(species, pose), "tip", 0.2, 0.7, true, { tip: 0 },
+  );
+  const angle = Math.atan2(
+    moved.tip.y - moved.pivot.y,
+    moved.tip.x - moved.pivot.x,
+  );
+  assert.ok(Math.abs(angle - Math.PI / 6) < 1e-10);
+});
+
+test("legacy drag keeps a nonzero-depth segment with zero XY projection stationary in XY", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot", flex: 180, hyperext: 180 },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.4, y: 0.5, z: 0.2 },
+  };
+  const moved = dragJoint(
+    species, pose, restLengths(species, pose), "tip", 0.4, 0.5, true, { tip: 0 },
+  );
+  assert.equal(moved.tip.x, pose.tip.x);
+  assert.equal(moved.tip.y, pose.tip.y);
+  assert.equal(moved.tip.z, pose.tip.z);
+});
+
+test("legacy bone-length fallback expands a zero-length segment to 0.08 on drag", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null },
+      { id: "child", parent: "root" },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    child: { x: 0.2, y: 0.5, z: 0 },
+  };
+  const lengths = restLengths(species, pose);
+  assert.equal(lengths.child, 0.08);
+  const moved = dragJoint(species, pose, lengths, "child", 0.8, 0.5, false);
+  assert.ok(Math.abs(moved.child.x - 0.28) < 1e-12);
+  assert.equal(moved.child.y, 0.5);
+});
+
