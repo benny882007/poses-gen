@@ -62,9 +62,12 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits) {
       const g = next[parentDef.parent];
       const pang = Math.atan2(p.y - g.y, p.x - g.x);
       const delta = wrap(ang - pang);
-      const sign = delta < 0 ? -1 : 1;
-      const cone = Math.min(Math.abs(delta), joint.flex * RAD);
-      ang = pang + sign * cone;
+      // Limits belong to the pivot (parentDef), not the child being moved.
+      // Positive flex and negative hyperextension are distinct directions.
+      const minAngle = -(parentDef.hyperext ?? 0) * RAD;
+      const maxAngle = (parentDef.flex ?? 180) * RAD;
+      const limitedDelta = clamp(delta, minAngle, maxAngle);
+      ang = pang + limitedDelta;
     }
     next[id] = {
       ...next[id],
