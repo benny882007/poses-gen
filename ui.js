@@ -434,27 +434,41 @@ function exportCanvas(withLabels, asMannequin) {
 }
 
 function downloadPng(asMannequin) {
-  const c = exportCanvas(false, asMannequin);
-  if (!c) return;
-  const a = document.createElement("a");
-  a.href = c.toDataURL("image/png");
-  a.download = `${species.id}_${asMannequin ? "mannequin" : "sticks"}_${size.w}x${size.h}.png`;
-  a.click();
-  setStatus(asMannequin ? "PNG манекена скачан" : "PNG скелета скачан");
+  try {
+    const c = exportCanvas(false, asMannequin);
+    if (!c) {
+      setStatus("Не удалось создать canvas для PNG.");
+      return;
+    }
+    const dataUrl = c.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = `${species.id}_${asMannequin ? "mannequin" : "sticks"}_${size.w}x${size.h}.png`;
+    a.click();
+    setStatus(asMannequin ? "PNG манекена скачан" : "PNG скелета скачан");
+  } catch (error) {
+    setStatus(`Ошибка экспорта PNG: ${error?.message || "неизвестная ошибка"}`);
+  }
 }
 
 function downloadJson() {
-  const blob = new Blob([JSON.stringify(poseJson(species, pose, size.w, size.h), null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${species.id}_pose.json`;
-  a.click();
-  // Release the temporary object URL after the browser has started the download.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  setStatus("JSON скачан");
+  let url = null;
+  try {
+    const blob = new Blob([JSON.stringify(poseJson(species, pose, size.w, size.h), null, 2)], {
+      type: "application/json",
+    });
+    url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${species.id}_pose.json`;
+    a.click();
+    // Release the temporary object URL after the browser has started the download.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStatus("JSON скачан");
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    setStatus(`Ошибка экспорта JSON: ${error?.message || "неизвестная ошибка"}`);
+  }
 }
 
 // ---------- Listeners ----------
