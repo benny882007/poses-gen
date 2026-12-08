@@ -51,7 +51,8 @@
 - `label` — локализуемая подпись;
 - `role` — необязательная семантическая роль (например, pelvis, shoulder, knee, wing-root);
 - `side` — необязательное значение left/right/center/near/far;
-- `landmark` — необязательная метка для экспорта/интеграций.
+- `landmark` — необязательная метка для экспорта/интеграций;
+- `visualProfileId` — необязательная ссылка на профиль маркера сустава, не влияющая на solver.
 
 Joint не содержит координат конкретной позы и не содержит толщину/цвет отрисовки.
 
@@ -598,10 +599,11 @@ tryDragJoint(species, poseMap, jointId, targetX, targetY, limits, restAngles, op
 ```js
 {
   anatomy: AnatomyDefinition,
-  referencePose: PoseDefinition,
+  poses: PoseDefinition[],
   visualProfiles: {
     joints: JointVisualProfile[],
-    segments: SegmentVisualProfile[]
+    segments: SegmentVisualProfile[],
+    surfaces: SurfaceVisualProfile[]
   },
   warnings: []
 }
@@ -610,10 +612,10 @@ tryDragJoint(species, poseMap, jointId, targetX, targetY, limits, restAngles, op
 ### 15.1 Reference pose
 
 - `anatomy.referencePoseId` — обязательная непустая строка, ссылающаяся на `referencePose.id`.
-- `referencePose` — отдельный `PoseDefinition`; координаты не встраиваются в AnatomyDefinition.
-- Для legacy вида берётся первый preset в исходном порядке.
-- ID создаётся детерминированно из species ID и preset ID, например `pose:human:stand`; сам ID не должен совпадать с ID суставов, сегментов, constraints или surfaces.
-- Структурный валидатор AnatomyDefinition проверяет наличие непустого referencePoseId. Проверка, что bundle действительно содержит позу с таким ID, выполняется на уровне bundle/converter, поскольку валидатор AnatomyDefinition не получает коллекцию поз.
+- `poses` — все legacy presets в исходном порядке, каждый как отдельный `PoseDefinition`; координаты не встраиваются в AnatomyDefinition.
+- Для reference берётся первый preset в исходном порядке.
+- ID каждой позы создаётся детерминированно из species ID и preset ID, например `pose:human:stand`.
+- Структурный валидатор AnatomyDefinition проверяет наличие непустого referencePoseId. Проверка, что bundle содержит ровно одну позу с таким ID и что её anatomyId совпадает с anatomy.id, выполняется на уровне bundle/converter, поскольку валидатор AnatomyDefinition не получает коллекцию поз.
 - Нейтральные углы вычисляются по legacy формуле и первому preset. Если incoming или outgoing XY-направление не определено, converter не записывает фиктивный ноль: он выдаёт warning с joint ID, а соответствующая hinge-запись остаётся без вычисленного neutral angle. Сама reference pose при этом не отклоняется.
 
 ### 15.2 Стабильные ID и сегменты
@@ -644,8 +646,9 @@ Legacy `kind/thick` используются не только для сегме
 Для каждого joint создаётся отдельный JointVisualProfile, а для каждого segment — SegmentVisualProfile:
 - JointVisualProfile сохраняет legacy `kind`, базовую толщину `thick` как радиусный параметр и множитель маркера головы (2.4 для `kind=head`, иначе 0.95).
 - SegmentVisualProfile сохраняет legacy `kind`, `thick`, а также две палитровые точки из `KIND_COLOR[kind]`.
-- ID профилей детерминированны и namespaced: `visual:joint:<jointId>`, `visual:segment:<childJointId>`.
-- В AnatomyDefinition ссылка joint-профиля хранится в `joint.visualProfileId`, ссылка segment-профиля — в `segment.visualProfileId`.
+- SurfaceVisualProfile сохраняет текущие fill/stroke цвета и масштаб толщины контура мембраны.
+- ID профилей детерминированны и namespaced: `visual:joint:<jointId>`, `visual:segment:<childJointId>`, `visual:surface:membrane:<index>`.
+- В AnatomyDefinition ссылки профилей хранятся в соответствующих `visualProfileId` у joint, segment и surface.
 - Палитра остаётся визуальными данными; solver не должен читать эти поля.
 
 Это transitional mapping, сохраняющий текущую отрисовку. Дальнейшая нормализация и дедупликация профилей возможны отдельно после появления нового renderer.
@@ -654,6 +657,7 @@ Legacy `kind/thick` используются не только для сегме
 
 - Каждая legacy membrane становится SurfaceDefinition типа polygon; anchors копируются без перестановки, `closed=true`.
 - ID поверхности детерминирован: `surface:membrane:<index>`.
+- ID constraint детерминирован: `constraint:<childJointId>`.
 - Symmetry pairs строятся по фактическому алгоритму legacy `flipPose()`: пары `r<suffix> ↔ l<suffix>` добавляются только если оба joint ID присутствуют; затем добавляются явные legacy pairs `frHip/flHip`, `frKnee/flKnee`, `frHoof/flHoof`, `rrHip/rlHip`, `rrKnee/rlKnee`, `rrHock/rlHock`, `rrHoof/rlHoof`, `finL/finR` — также только если обе точки существуют.
 - Отражение координат по X остаётся отдельной операцией и не кодируется в паре.
 - Никакие пары не выводятся из `near/far`, порядка массива или анатомической догадки.
