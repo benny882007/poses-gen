@@ -7,6 +7,7 @@ function validAnatomy() {
     id: "test-rig",
     label: "Test rig",
     schemaVersion: 1,
+    referencePoseId: "test-rig:reference",
     joints: [
       { id: "root", label: "Root", side: "center" },
       { id: "pivot", label: "Pivot", side: "center" },
@@ -51,6 +52,17 @@ function validAnatomy() {
 test("valid AnatomyDefinition accepts branching and independent edge constraints", () => {
   const result = validateAnatomyDefinition(validAnatomy());
   assert.deepEqual(result, { valid: true, errors: [] });
+});
+
+test("validator requires an explicit reference pose ID", () => {
+  const anatomy = validAnatomy();
+  delete anatomy.referencePoseId;
+  const missing = validateAnatomyDefinition(anatomy);
+  assert.ok(missing.errors.some((error) => error.code === "INVALID_REFERENCE_POSE_ID"));
+
+  anatomy.referencePoseId = "   ";
+  const blank = validateAnatomyDefinition(anatomy);
+  assert.ok(blank.errors.some((error) => error.code === "INVALID_REFERENCE_POSE_ID"));
 });
 
 test("validator rejects a non-object input without throwing", () => {
@@ -189,6 +201,7 @@ test("validator handles deep joint chains without recursive stack growth", () =>
     id: "deep-rig",
     label: "Deep rig",
     schemaVersion: 1,
+    referencePoseId: "deep-rig:reference",
     joints,
     segments,
     constraints: [],
