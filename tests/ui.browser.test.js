@@ -227,6 +227,36 @@ test("pointer cancellation ends dragging and preserves the last committed pose",
   await page.close();
 });
 
+
+test("lost pointer capture ends dragging without further pose mutations", async () => {
+  const { page, errors } = await newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(baseUrl);
+  const root = SPECIES.find((item) => item.id === "human").presets[0].pose.pelvis;
+  const point = await page.locator("#canvas").evaluate((canvas, joint) => {
+    const rect = canvas.getBoundingClientRect();
+    const width = Number.parseFloat(canvas.style.width);
+    const height = Number.parseFloat(canvas.style.height);
+    return { x: rect.left + joint.x * width, y: rect.top + joint.y * height };
+  }, root);
+
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 20, point.y + 14);
+  const canvas = page.locator("#canvas");
+  const hasCapture = await canvas.evaluate((element) => element.hasPointerCapture(1));
+  assert.equal(hasCapture, true, "drag should own pointer capture");
+
+  await canvas.evaluate((element) => element.releasePointerCapture(1));
+  const afterRelease = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).pose);
+  await page.mouse.move(point.x + 54, point.y + 40);
+  const afterFurtherMove = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")).pose);
+  assert.deepEqual(afterFurtherMove, afterRelease, "lostpointercapture must stop subsequent pose changes");
+  await page.mouse.up();
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("PNG export produces a valid PNG download", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
