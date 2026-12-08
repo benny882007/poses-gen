@@ -27,6 +27,8 @@ jobs:
           python-version: "3.12"
       - name: Install development dependencies
         run: npm install
+      - name: Audit development dependencies
+        run: npm audit --audit-level=high
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Check JavaScript syntax
@@ -35,6 +37,7 @@ jobs:
           node --check model-lib.js
           node --check ui.js
           node --check tests/model-lib.test.js
+          node --check tests/ui.browser.test.js
       - name: Run model regression tests
         run: npm test
       - name: Run browser UI tests
