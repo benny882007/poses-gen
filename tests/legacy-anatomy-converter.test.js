@@ -172,7 +172,7 @@ test("converter applies the exact legacy fallback for absent angle limits", () =
   assert.equal(result.valid, true);
   const constraint = result.anatomy.constraints.find((item) => item.id === "constraint:head");
   assert.equal(constraint.maxAngle, 180);
-  assert.equal(constraint.minAngle, 0);
+  assert.ok(constraint.minAngle === 0);
 });
 
 test("converter rejects duplicate preset IDs and invalid legacy angle limits", () => {
