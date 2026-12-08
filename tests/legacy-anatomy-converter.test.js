@@ -129,6 +129,16 @@ test("converter rejects malformed extra pose points without throwing or mutating
   assert.equal(JSON.stringify(species), before);
 });
 
+test("converter preserves valid unknown extra pose points exactly", () => {
+  const species = structuredClone(SPECIES[0]);
+  const extraPoint = { x: 0.73, y: 0.62, z: 0.19, source: "newer-editor", metadata: { revision: 3 } };
+  species.presets[0].pose.extensionTail = extraPoint;
+  const result = convertLegacySpecies(species);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.poses[0].jointPositions.extensionTail, extraPoint);
+  assert.deepEqual(species.presets[0].pose.extensionTail, extraPoint);
+});
+
 test("converter rejects missing reference coordinates and does not mutate input", () => {
   const species = structuredClone(SPECIES[0]);
   delete species.presets[0].pose.head;
@@ -198,6 +208,25 @@ test("converter rejects duplicate preset IDs and invalid legacy angle limits", (
   const negativeHyperextension = structuredClone(SPECIES[0]);
   negativeHyperextension.joints.find((joint) => joint.id === "head").hyperext = -1;
   assert.ok(convertLegacySpecies(negativeHyperextension).errors.some((error) => error.code === "INVALID_LEGACY_HYPEREXTENSION"));
+});
+
+test("converter preserves zero and unbounded non-negative legacy angle limits", () => {
+  const species = structuredClone(SPECIES[0]);
+  const head = species.joints.find((joint) => joint.id === "head");
+  head.flex = 720;
+  head.hyperext = 540;
+  const wide = convertLegacySpecies(species);
+  assert.equal(wide.valid, true);
+  const wideConstraint = wide.anatomy.constraints.find((item) => item.id === "constraint:head");
+  assert.equal(wideConstraint.maxAngle, 720);
+  assert.equal(wideConstraint.minAngle, -540);
+  head.flex = 0;
+  head.hyperext = 0;
+  const zero = convertLegacySpecies(species);
+  assert.equal(zero.valid, true);
+  const zeroConstraint = zero.anatomy.constraints.find((item) => item.id === "constraint:head");
+  assert.equal(zeroConstraint.maxAngle, 0);
+  assert.equal(zeroConstraint.minAngle, 0);
 });
 
 test("converter rejects presets without labels", () => {
