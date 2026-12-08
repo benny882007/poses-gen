@@ -970,3 +970,41 @@ test("strict neutral-angle calculation uses the configured epsilon", () => {
   assert.equal(Object.hasOwn(result.angles, "tip"), false);
   assert.ok(result.warnings.some((warning) => warning.code === "undefined-incoming-direction"));
 });
+
+
+test("strict drag rejects a missing descendant instead of leaving a broken chain", () => {
+  const species = {
+    joints: [
+      { id: "root" },
+      { id: "tip", parent: "root" },
+      { id: "child", parent: "tip" },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    tip: { x: 0.4, y: 0.5, z: 0 },
+  };
+  const result = tryDragJoint(species, pose, "tip", 0.6, 0.5, false);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "missing-descendant-point");
+  assert.equal(result.pose, pose);
+});
+
+test("strict drag safely rejects a cyclic descendant topology", () => {
+  const species = {
+    joints: [
+      { id: "root" },
+      { id: "tip", parent: "root" },
+      { id: "child", parent: "tip" },
+      { id: "tip", parent: "child" },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    tip: { x: 0.4, y: 0.5, z: 0 },
+    child: { x: 0.6, y: 0.5, z: 0 },
+  };
+  const result = tryDragJoint(species, pose, "tip", 0.8, 0.5, false);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "invalid-topology");
+});
