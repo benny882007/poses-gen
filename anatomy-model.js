@@ -251,6 +251,11 @@ export function validateAnatomyDefinition(anatomy) {
       add("INVALID_CONSTRAINT_RANGE", path, "Constraint angle bounds must be provided together as finite numbers.");
     } else if (hasMin && constraint.minAngle > constraint.maxAngle) {
       add("INVALID_CONSTRAINT_RANGE", path, "minAngle cannot exceed maxAngle.");
+    } else if (constraint.type === "free" && hasMin) {
+      add("INVALID_CONSTRAINT_RANGE", path, "Free constraints cannot define angle bounds.");
+    } else if (constraint.type === "fixed" && hasMin &&
+        (constraint.minAngle !== 0 || constraint.maxAngle !== 0)) {
+      add("INVALID_CONSTRAINT_RANGE", path, "Fixed constraints may only define the neutral 0..0 range.");
     }
     if (constraint.referenceFrame !== undefined && !REFERENCE_FRAMES.has(constraint.referenceFrame)) {
       add("INVALID_REFERENCE_FRAME", path + ".referenceFrame", "Expected the supported pose-xy reference frame.");
