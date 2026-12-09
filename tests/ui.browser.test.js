@@ -739,7 +739,7 @@ test("a new edit after undo clears the redo branch in the UI", async () => {
 test("anatomy constructor edits a joint and keeps its own undo and redo history", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   const joints = page.locator("#anatomyJointSelect");
   assert.ok(await joints.locator("option").count() > 10);
@@ -763,7 +763,7 @@ test("anatomy constructor edits a joint and keeps its own undo and redo history"
 test("anatomy constructor adds an explicitly positioned joint to every preset and can undo deletion", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   await page.locator("#anatomyAddId").fill("testAppendage");
   await page.locator("#anatomyAddLabel").fill("Test appendage");
@@ -797,7 +797,7 @@ test("anatomy constructor adds an explicitly positioned joint to every preset an
 test("anatomy constructor workspace resets when species changes", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
   await page.locator("#anatomyAddId").fill("humanOnlyExtra");
   await page.locator("#anatomyAddLabel").fill("Human only");
   await page.locator("#anatomyAddParent").selectOption("head");
@@ -819,7 +819,7 @@ test("anatomy constructor workspace resets when species changes", async () => {
 test("anatomy constructor exports a validated bundle including edits and all presets", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   await page.locator("#anatomyAddId").fill("exportedAppendage");
   await page.locator("#anatomyAddLabel").fill("Exported appendage");
@@ -863,7 +863,7 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
   };
 
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   await page.locator("#anatomyAddId").fill("temporaryHumanJoint");
   await page.locator("#anatomyAddLabel").fill("Temporary human joint");
@@ -906,7 +906,7 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
 test("invalid AnatomyBundle imports preserve the current workspace and its undo history", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   await page.locator("#anatomyJointSelect").selectOption("head");
   await page.locator("#anatomyJointLabel").fill("Unsaved current edit");
@@ -949,7 +949,7 @@ test("invalid AnatomyBundle imports preserve the current workspace and its undo 
 test("anatomy constructor edits segment metadata without changing endpoints and supports undo/redo", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
   await page.locator("#anatomySegmentSelect").selectOption("segment:head");
   await page.locator("#anatomySegmentRole").fill("cranial-link");
   await page.locator("#anatomySegmentLength").fill("0.123");
@@ -989,7 +989,7 @@ test("anatomy constructor edits segment metadata without changing endpoints and 
 test("anatomy constructor edits constraints per outgoing branch and preserves independent sibling limits", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   async function exportBundle() {
     const downloadPromise = page.waitForEvent("download");
@@ -1043,7 +1043,7 @@ test("anatomy constructor edits constraints per outgoing branch and preserves in
 test("anatomy constructor can add a hinge constraint to a newly added branch", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   await page.locator("#anatomyAddId").fill("extraDigit");
   await page.locator("#anatomyAddLabel").fill("Extra digit");
@@ -1086,7 +1086,7 @@ test("anatomy constructor can add a hinge constraint to a newly added branch", a
 test("anatomy constructor reparents a complete subtree, preserves every pose and retargets descendant constraints", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   async function exportBundle() {
     const downloadPromise = page.waitForEvent("download");
@@ -1148,7 +1148,7 @@ test("anatomy constructor reparents a complete subtree, preserves every pose and
 test("anatomy constructor prevents reparenting the root and excludes descendants as new parents", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   await page.locator("#anatomyJointSelect").selectOption("pelvis");
   assert.equal(await page.locator("#anatomyReparentButton").isDisabled(), true);
@@ -1166,7 +1166,7 @@ test("anatomy constructor prevents reparenting the root and excludes descendants
 test("anatomy constructor manages ordered polygon surfaces with validation and undo/redo", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   async function exportBundle() {
     const downloadPromise = page.waitForEvent("download");
@@ -1234,7 +1234,7 @@ test("anatomy constructor manages ordered polygon surfaces with validation and u
 test("anatomy constructor manages only explicit symmetry pairs and rejects overlaps", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
 
   const human = SPECIES.find((item) => item.id === "human");
   const converted = convertLegacySpecies(human);
@@ -1313,7 +1313,7 @@ test("anatomy constructor manages only explicit symmetry pairs and rejects overl
 test("anatomy reference preview renders all joints, segments, and ordered dragon surfaces", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
-  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyEditor > summary").click();
   await page.locator("#anatomyPreview").evaluate((svg) => svg.closest("details").setAttribute("open", ""));
   assert.equal(await page.locator("#anatomyPreview [data-joint-id]").count(), 16);
   assert.equal(await page.locator("#anatomyPreview [data-segment-id]").count(), 15);
