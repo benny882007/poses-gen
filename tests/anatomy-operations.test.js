@@ -1,0 +1,252 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyAnatomyOperation } from "../anatomy-operations.js";
+import { validateAnatomyBundle } from "../anatomy-model.js";
+
+function makeBundle() {
+  const anatomy = {
+    id: "operation-rig",
+    label: "Operation rig",
+    schemaVersion: 1,
+    referencePoseId: "operation-rig:reference",
+    joints: [
+      { id: "root", label: "Root", side: "center", customJointData: { keep: true } },
+      { id: "pivot", label: "Pivot", side: "center" },
+      { id: "tip", label: "Tip", side: "left" },
+      { id: "branch", label: "Branch", side: "right" },
+    ],
+    segments: [
+      { id: "root-pivot", fromJointId: "root", toJointId: "pivot" },
+      { id: "pivot-tip", fromJointId: "pivot", toJointId: "tip" },
+      { id: "pivot-branch", fromJointId: "pivot", toJointId: "branch" },
+    ],
+    constraints: [
+      {
+        id: "tip-hinge",
+        pivotJointId: "pivot",
+        incomingSegmentId: "root-pivot",
+        outgoingSegmentId: "pivot-tip",
+        type: "hinge",
+        minAngle: -30,
+        maxAngle: 120,
+      },
+      {
+        id: "branch-hinge",
+        pivotJointId: "pivot",
+        incomingSegmentId: "root-pivot",
+        outgoingSegmentId: "pivot-branch",
+        type: "hinge",
+        minAngle: -10,
+        maxAngle: 45,
+      },
+    ],
+    surfaces: [{
+      id: "membrane",
+      type: "polygon",
+      anchorJointIds: ["root", "tip", "branch"],
+      closed: true,
+    }],
+    symmetryPairs: [{ aJointId: "tip", bJointId: "branch" }],
+  };
+  const reference = {
+    id: anatomy.referencePoseId,
+    label: "Reference",
+    anatomyId: anatomy.id,
+    jointPositions: {
+      root: { x: 0.5, y: 0.8, z: 0 },
+      pivot: { x: 0.5, y: 0.6, z: 0 },
+      tip: { x: 0.4, y: 0.4, z: 0, metadata: { origin: "reference" } },
+      branch: { x: 0.6, y: 0.4, z: 0 },
+      extension: { x: 0.7, y: 0.5, z: 0, note: "keep" },
+    },
+  };
+  const second = structuredClone(reference);
+  second.id = "operation-rig:alternate";
+  second.label = "Alternate";
+  second.jointPositions.tip.x = 0.35;
+  return {
+    anatomy,
+    poses: [reference, second],
+    visualProfiles: { joints: [], segments: [], surfaces: [] },
+    futureBundleData: { retained: true },
+  };
+}
+
+function addJointOperation(bundle, overrides = {}) {
+  return {
+    type: "add-joint",
+    parentJointId: "pivot",
+    joint: { id: "new-joint", label: "New joint", role: "digit", side: "left" },
+    segment: { id: "pivot-new-joint", role: "digit" },
+    posePositions: Object.fromEntries(bundle.poses.map((pose) => [
+      pose.id,
+      { x: 0.45, y: 0.3, z: 0, authored: true },
+    ])),
+    ...overrides,
+  };
+}
+
+test("add-joint commits one consistent topology and adds a point to every pose", () => {
+  const bundle = makeBundle();
+  const before = JSON.stringify(bundle);
+  const result = applyAnatomyOperation(bundle, addJointOperation(bundle, {
+    constraint: {
+      id: "new-joint-hinge",
+      pivotJointId: "pivot",
+      incomingSegmentId: "root-pivot",
+      outgoingSegmentId: "pivot-new-joint",
+      type: "hinge",
+      minAngle: -20,
+      maxAngle: 40,
+    },
+  }));
+
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.bundle.anatomy.joints.length, 5);
+  assert.equal(result.bundle.anatomy.segments.length, 4);
+  assert.equal(result.bundle.anatomy.constraints.length, 3);
+  for (const pose of result.bundle.poses) {
+    assert.deepEqual(pose.jointPositions["new-joint"], {
+      x: 0.45, y: 0.3, z: 0, authored: true,
+    });
+  }
+  assert.equal(JSON.stringify(bundle), before);
+  assert.equal(validateAnatomyBundle(result.bundle).valid, true);
+});
+
+test("rejected add-joint operations return the original bundle without mutation", () => {
+  const bundle = makeBundle();
+  const before = JSON.stringify(bundle);
+  const missingPosition = addJointOperation(bundle);
+  delete missingPosition.posePositions["operation-rig:alternate"];
+  const result = applyAnatomyOperation(bundle, missingPosition);
+
+  assert.equal(result.valid, false);
+  assert.equal(result.bundle, bundle);
+  assert.ok(result.errors.some((error) => error.code === "INVALID_NEW_JOINT_POSITION"));
+  assert.equal(JSON.stringify(bundle), before);
+});
+
+test("add-joint rejects duplicate IDs and invalid constraints transactionally", () => {
+  const bundle = makeBundle();
+  const duplicate = applyAnatomyOperation(bundle, addJointOperation(bundle, {
+    joint: { id: "tip", label: "Duplicate" },
+  }));
+  assert.equal(duplicate.valid, false);
+  assert.equal(duplicate.bundle, bundle);
+  assert.ok(duplicate.errors.some((error) => error.code === "DUPLICATE_JOINT_ID"));
+
+  const invalidConstraint = applyAnatomyOperation(bundle, addJointOperation(bundle, {
+    constraint: {
+      id: "invalid-constraint",
+      pivotJointId: "root",
+      incomingSegmentId: "root-pivot",
+      outgoingSegmentId: "pivot-new-joint",
+      type: "hinge",
+      minAngle: -10,
+      maxAngle: 10,
+    },
+  }));
+  assert.equal(invalidConstraint.valid, false);
+  assert.equal(invalidConstraint.bundle, bundle);
+  assert.ok(invalidConstraint.errors.length > 0);
+});
+
+test("remove-subtree archives removed anatomy and removes all dependent references", () => {
+  const bundle = makeBundle();
+  bundle.anatomy.joints.push({ id: "leaf", label: "Leaf", custom: "preserve in archive" });
+  bundle.anatomy.segments.push({
+    id: "tip-leaf",
+    fromJointId: "tip",
+    toJointId: "leaf",
+  });
+  bundle.anatomy.constraints.push({
+    id: "leaf-hinge",
+    pivotJointId: "tip",
+    incomingSegmentId: "pivot-tip",
+    outgoingSegmentId: "tip-leaf",
+    type: "hinge",
+    minAngle: -15,
+    maxAngle: 25,
+  });
+  for (const pose of bundle.poses) {
+    pose.jointPositions.leaf = { x: 0.3, y: 0.2, z: 0, customPoint: true };
+  }
+  const before = JSON.stringify(bundle);
+  const result = applyAnatomyOperation(bundle, {
+    type: "remove-subtree",
+    jointId: "tip",
+  });
+
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.bundle.anatomy.joints.map((joint) => joint.id), [
+    "root", "pivot", "branch",
+  ]);
+  assert.equal(result.bundle.anatomy.segments.some((segment) => segment.id === "tip-leaf"), false);
+  assert.equal(result.bundle.anatomy.constraints.some((constraint) => constraint.id === "leaf-hinge"), false);
+  assert.equal(result.bundle.anatomy.surfaces.length, 0);
+  assert.equal(result.bundle.anatomy.symmetryPairs.length, 0);
+  for (const pose of result.bundle.poses) {
+    assert.equal(Object.hasOwn(pose.jointPositions, "tip"), false);
+    assert.equal(Object.hasOwn(pose.jointPositions, "leaf"), false);
+    assert.ok(Object.hasOwn(pose.jointPositions, "extension"));
+  }
+  assert.deepEqual(result.removed.joints.map((joint) => joint.id), ["tip", "leaf"]);
+  assert.equal(result.removed.joints[1].custom, "preserve in archive");
+  assert.equal(result.removed.surfaces[0].id, "membrane");
+  assert.equal(result.removed.symmetryPairs.length, 1);
+  assert.equal(result.removed.posePoints["operation-rig:reference"].leaf.customPoint, true);
+  assert.equal(result.bundle.futureBundleData.retained, true);
+  assert.equal(JSON.stringify(bundle), before);
+  assert.equal(validateAnatomyBundle(result.bundle).valid, true);
+});
+
+test("remove-subtree rejects root removal and unknown joints without mutation", () => {
+  const bundle = makeBundle();
+  const before = JSON.stringify(bundle);
+  const root = applyAnatomyOperation(bundle, { type: "remove-subtree", jointId: "root" });
+  const missing = applyAnatomyOperation(bundle, { type: "remove-subtree", jointId: "absent" });
+
+  assert.equal(root.valid, false);
+  assert.ok(root.errors.some((error) => error.code === "CANNOT_REMOVE_ROOT"));
+  assert.equal(missing.valid, false);
+  assert.ok(missing.errors.some((error) => error.code === "UNKNOWN_JOINT"));
+  assert.equal(root.bundle, bundle);
+  assert.equal(missing.bundle, bundle);
+  assert.equal(JSON.stringify(bundle), before);
+});
+
+test("rename-joint changes only its label and preserves IDs and extension metadata", () => {
+  const bundle = makeBundle();
+  const before = JSON.stringify(bundle);
+  const result = applyAnatomyOperation(bundle, {
+    type: "rename-joint",
+    jointId: "tip",
+    label: "Renamed tip",
+  });
+
+  assert.equal(result.valid, true);
+  assert.equal(result.bundle.anatomy.joints.find((joint) => joint.id === "tip").label, "Renamed tip");
+  assert.deepEqual(
+    result.bundle.anatomy.joints.find((joint) => joint.id === "root").customJointData,
+    { keep: true },
+  );
+  assert.equal(result.bundle.anatomy.segments[1].toJointId, "tip");
+  assert.deepEqual(result.bundle.poses[0].jointPositions.tip.metadata, { origin: "reference" });
+  assert.equal(JSON.stringify(bundle), before);
+});
+
+test("unknown operations and invalid input bundles are rejected without mutation", () => {
+  const bundle = makeBundle();
+  const unknown = applyAnatomyOperation(bundle, { type: "reparent-joint" });
+  assert.equal(unknown.valid, false);
+  assert.equal(unknown.bundle, bundle);
+  assert.ok(unknown.errors.some((error) => error.code === "UNKNOWN_OPERATION"));
+
+  const invalid = structuredClone(bundle);
+  invalid.poses[0].jointPositions.tip.x = Infinity;
+  const rejected = applyAnatomyOperation(invalid, { type: "rename-joint", jointId: "tip", label: "Changed" });
+  assert.equal(rejected.valid, false);
+  assert.equal(rejected.bundle, invalid);
+});
