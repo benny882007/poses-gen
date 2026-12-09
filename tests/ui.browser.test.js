@@ -873,6 +873,7 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
   await page.locator("#anatomyAddZ").fill("0");
   await page.locator("#anatomyAddButton").click();
   assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+  const storedBeforeImport = await page.evaluate(() => localStorage.getItem("pose-studio-v2"));
 
   await page.locator("#anatomyImportFile").setInputFiles({
     name: "dragon-bundle.json",
@@ -886,7 +887,7 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
   assert.equal(await page.locator("#anatomyUndo").isEnabled(), false);
   assert.equal(await page.locator("#anatomyRedo").isEnabled(), false);
   assert.equal(await page.locator("#speciesBtns button.active").innerText(), "Человек");
-  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")))).speciesId, "human");
+  assert.equal(await page.evaluate(() => localStorage.getItem("pose-studio-v2")), storedBeforeImport);
 
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#anatomyExport").click();
