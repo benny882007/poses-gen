@@ -665,6 +665,11 @@ function renderAnatomyEditor() {
     anatomySelectedSurfaceId = surfaces[0]?.id ?? null;
   }
   els.anatomySurfaceSelect.replaceChildren();
+  const newSurfaceOption = document.createElement("option");
+  newSurfaceOption.value = "";
+  newSurfaceOption.textContent = "Новая поверхность";
+  newSurfaceOption.selected = !anatomySelectedSurfaceId;
+  els.anatomySurfaceSelect.appendChild(newSurfaceOption);
   for (const surface of surfaces) {
     const option = document.createElement("option");
     option.value = surface.id;
@@ -675,7 +680,7 @@ function renderAnatomyEditor() {
   const selectedSurface = surfaces.find((surface) => surface.id === anatomySelectedSurfaceId);
   els.anatomySurfaceId.value = selectedSurface?.id ?? "";
   els.anatomySurfaceType.value = selectedSurface?.type ?? "polygon";
-  els.anatomySurfaceAnchors.value = selectedSurface?.anchorJointIds.join("\\n") ?? "";
+  els.anatomySurfaceAnchors.value = selectedSurface?.anchorJointIds.join("\n") ?? "";
   els.anatomySurfaceClosed.checked = selectedSurface?.closed ?? true;
   els.anatomySurfaceProfile.replaceChildren();
   const noProfile = document.createElement("option");
@@ -765,7 +770,7 @@ function applyAnatomyEdit(operation, successMessage) {
 
 function parseSurfaceAnchors() {
   return els.anatomySurfaceAnchors.value
-    .split(/\\r?\\n/)
+    .split(/\r?\n/)
     .map((id) => id.trim())
     .filter(Boolean);
 }
