@@ -125,7 +125,7 @@ test("fixed constraint preserves the reference relative angle", () => {
     anatomy, referencePose, currentPose, "arm",
     0.4 + 0.2 * Math.cos(target), 0.5 + 0.2 * Math.sin(target),
   );
-  assert.equal(result.status, "applied");
+  assert.equal(result.status, "unchanged");
   assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm)) < 1e-8);
 });
 
@@ -295,4 +295,16 @@ test("constraint degeneracy does not silently substitute a zero angle", () => {
   );
   assert.equal(result.status, "applied");
   assert.ok(result.warnings.some((warning) => warning.code === "undefined-reference-outgoing-direction"));
+});
+
+test("non-root boundary clipping is rejected rather than changing segment length", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm", 0.4 + 0.2 * Math.cos(Math.PI / 9),
+    0.5 + 0.2 * Math.sin(Math.PI / 9),
+    { bounds: { minX: 0.02, maxX: 0.98, minY: 0.02, maxY: 0.55 } },
+  );
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "subtree-out-of-bounds");
+  assert.equal(result.pose, currentPose);
 });
