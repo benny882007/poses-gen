@@ -899,3 +899,11 @@ tryDragAnatomyJoint(anatomy, referencePose, currentPose, jointId, targetX, targe
 Операции не пытаются автоматически исправлять неизвестные anchors, сегменты, pivot, visual profile references, дублирующие ID или некорректные угловые диапазоны. После изменения bundle целиком проходит `validateAnatomyBundle()`; отказ возвращает исходный объект без частичного изменения. Удаление constraint не удаляет сегмент, а удаление surface не затрагивает joints или visual profiles.
 
 Тесты дополнены успешными add/update/remove сценариями, проверкой архивирования, сохранением дополнительных полей, а также отказами при неизвестных ссылках, дублирующих ID и попытке изменить стабильный ID. Эти операции остаются изолированным core API: UI, persistence и Undo/Redo не подключены.
+
+### 19.2 Операции над visual profiles
+
+Третья итерация добавляет `add-visual-profile`, `update-visual-profile` и `remove-visual-profile`. Каждая операция требует явный `profileType`: `joints`, `segments` или `surfaces`. Add/update принимают полное определение профиля; update сохраняет ID. Payload профиля остаётся renderer-specific и не нормализуется этим core API.
+
+Удаление разрешено только для профиля, на который не ссылаются joints/segments/surfaces соответствующего типа. Если ссылка существует, операция возвращает `VISUAL_PROFILE_IN_USE` и исходный bundle. Неизвестный тип registry, дублирующий ID или невалидный результат также отклоняются. Успешное удаление возвращает профиль в `removed.visualProfiles[profileType]`.
+
+Таким образом, CRUD операции не оставляют висячих ссылок и не пытаются автоматически переназначить профиль. Переназначение visualProfileId должно быть отдельным явным изменением соответствующего anatomy definition в рабочей транзакции.
