@@ -149,6 +149,42 @@ test("converter deeply preserves valid unknown extra pose points without sharing
   assert.deepEqual(species.presets[0].pose.extensionTail, extraPoint);
 });
 
+test("converter preserves unmapped species, joint, preset, and point metadata", () => {
+  const species = structuredClone(SPECIES[0]);
+  species.futureSpeciesData = { source: "extension", flags: ["alpha"] };
+  species.joints.find((joint) => joint.id === "head").futureJointData = {
+    confidence: 0.97,
+    tags: ["landmark"],
+  };
+  species.presets[0].futurePresetData = { revision: 4, notes: ["custom"] };
+  species.presets[0].pose.head.futurePointData = { authoringTool: "next-editor" };
+
+  const result = convertLegacySpecies(species);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.legacyExtras, {
+    species: { futureSpeciesData: { source: "extension", flags: ["alpha"] } },
+    joints: {
+      head: { futureJointData: { confidence: 0.97, tags: ["landmark"] } },
+    },
+    presets: {
+      [species.presets[0].id]: { futurePresetData: { revision: 4, notes: ["custom"] } },
+    },
+  });
+  assert.deepEqual(
+    result.poses[0].jointPositions.head.futurePointData,
+    { authoringTool: "next-editor" },
+  );
+
+  result.legacyExtras.species.futureSpeciesData.flags.push("mutated");
+  result.legacyExtras.joints.head.futureJointData.tags.push("mutated");
+  result.legacyExtras.presets[species.presets[0].id].futurePresetData.notes.push("mutated");
+  result.poses[0].jointPositions.head.futurePointData.authoringTool = "mutated";
+  assert.deepEqual(species.futureSpeciesData.flags, ["alpha"]);
+  assert.deepEqual(species.joints.find((joint) => joint.id === "head").futureJointData.tags, ["landmark"]);
+  assert.deepEqual(species.presets[0].futurePresetData.notes, ["custom"]);
+  assert.equal(species.presets[0].pose.head.futurePointData.authoringTool, "next-editor");
+});
+
 test("converter rejects missing reference coordinates and does not mutate input", () => {
   const species = structuredClone(SPECIES[0]);
   delete species.presets[0].pose.head;
