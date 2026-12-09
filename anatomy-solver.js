@@ -183,9 +183,11 @@ export function tryDragAnatomyJoint(
     }
 
     let angle = Math.atan2(targetDy, targetDx);
-    const constraintList = anatomy.constraints.filter(
-      (constraint) => constraint.outgoingSegmentId === incomingSegment.id,
-    );
+    const constraintList = options?.enforceConstraints === false
+      ? []
+      : anatomy.constraints.filter(
+        (constraint) => constraint.outgoingSegmentId === incomingSegment.id,
+      );
     if (constraintList.length > 1) {
       return rejected("ambiguous-constraint", "more than one constraint controls the dragged segment");
     }
@@ -262,10 +264,16 @@ export function tryDragAnatomyJoint(
     return unchanged(warnings);
   }
 
-  const minDx = Math.max(...movedIds.map((id) => bounds.minX - points[id].x));
-  const maxDx = Math.min(...movedIds.map((id) => bounds.maxX - points[id].x));
-  const minDy = Math.max(...movedIds.map((id) => bounds.minY - points[id].y));
-  const maxDy = Math.min(...movedIds.map((id) => bounds.maxY - points[id].y));
+  let minDx = -Infinity;
+  let maxDx = Infinity;
+  let minDy = -Infinity;
+  let maxDy = Infinity;
+  for (const id of movedIds) {
+    minDx = Math.max(minDx, bounds.minX - points[id].x);
+    maxDx = Math.min(maxDx, bounds.maxX - points[id].x);
+    minDy = Math.max(minDy, bounds.minY - points[id].y);
+    maxDy = Math.min(maxDy, bounds.maxY - points[id].y);
+  }
   if (minDx > maxDx || minDy > maxDy) {
     return rejected("subtree-out-of-bounds", "joint subtree cannot fit inside the editing bounds", undefined, warnings);
   }
