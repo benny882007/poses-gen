@@ -68,6 +68,7 @@ const els = {
   anatomyAddButton: document.getElementById("anatomyAddButton"),
   anatomyStatus: document.getElementById("anatomyStatus"),
   anatomyExport: document.getElementById("anatomyExport"),
+  anatomyImportFile: document.getElementById("anatomyImportFile"),
 };
 
 // ---------- State ----------
@@ -635,6 +636,49 @@ function removeSelectedAnatomySubtree() {
   }
 }
 
+async function importAnatomyBundleFile(event) {
+  const input = event.currentTarget;
+  const file = input.files?.[0];
+  if (!file) return;
+
+  try {
+    if (file.size > 10 * 1024 * 1024) {
+      setAnatomyStatus("Файл слишком большой. Максимальный размер — 10 МБ.", true);
+      return;
+    }
+
+    const parsed = JSON.parse(await file.text());
+    const validation = validateAnatomyBundle(parsed);
+    if (!validation.valid) {
+      const details = validation.errors
+        .slice(0, 5)
+        .map((error) => `${error.path}: ${error.message}`)
+        .join("; ");
+      const remaining = validation.errors.length > 5
+        ? ` Ещё ошибок: ${validation.errors.length - 5}.`
+        : "";
+      setAnatomyStatus(`Импорт отклонён: ${details}.${remaining} Текущая сессия не изменена.`, true);
+      return;
+    }
+
+    // Prepare the replacement completely before touching the active workspace.
+    const nextWorkspace = createAnatomyWorkspace(parsed);
+    const nextBundle = nextWorkspace.getBundle();
+    anatomyWorkspace = nextWorkspace;
+    anatomySelectedJointId = nextBundle.anatomy.joints[0]?.id ?? null;
+    pendingAnatomyRemovalId = null;
+    renderAnatomyEditor();
+    setAnatomyStatus(`Загружена анатомия «${nextBundle.anatomy.label}». История конструктора сброшена.`);
+  } catch (error) {
+    setAnatomyStatus(
+      `Не удалось импортировать AnatomyBundle: ${error?.message || "ошибка чтения файла"}. Текущая сессия не изменена.`,
+      true,
+    );
+  } finally {
+    input.value = "";
+  }
+}
+
 function downloadAnatomyBundle() {
   const bundle = anatomyBundle();
   if (!bundle) {
@@ -654,7 +698,8 @@ function downloadAnatomyBundle() {
     url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${speciesId}_anatomy-bundle.json`;
+    const safeId = bundle.anatomy.id.replace(/[^A-Za-z0-9_-]/g, "_") || "anatomy";
+    link.download = `${safeId}_anatomy-bundle.json`;
     link.click();
     setAnatomyStatus("Проверенный AnatomyBundle JSON экспортирован.");
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -945,6 +990,7 @@ function attachListeners() {
   els.anatomyUndo.addEventListener("click", undoAnatomyEdit);
   els.anatomyRedo.addEventListener("click", redoAnatomyEdit);
   els.anatomyExport.addEventListener("click", downloadAnatomyBundle);
+  els.anatomyImportFile.addEventListener("change", importAnatomyBundleFile);
   for (const slider of [els.rotXSlider, els.rotYSlider, els.rotZSlider]) {
     if (!slider) continue;
     slider.addEventListener("pointerdown", beginHistoryGroup);
