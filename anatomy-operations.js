@@ -359,6 +359,48 @@ function removeDefinition(bundle, operation, collection, label) {
 }
 
 
+function sameSymmetryPair(left, right) {
+  return (left.aJointId === right.aJointId && left.bJointId === right.bJointId) ||
+    (left.aJointId === right.bJointId && left.bJointId === right.aJointId);
+}
+
+function addSymmetryPair(bundle, operation) {
+  if (!isRecord(operation.definition)) {
+    return failure(bundle, "INVALID_SYMMETRY_PAIR", "$.operation.definition",
+      "A symmetry pair with two joint IDs is required.");
+  }
+  const candidate = cloneValue(bundle);
+  candidate.anatomy.symmetryPairs.push(cloneValue(operation.definition));
+  return commit(candidate);
+}
+
+function updateSymmetryPair(bundle, operation) {
+  if (!isRecord(operation.previous) || !isRecord(operation.definition)) {
+    return failure(bundle, "INVALID_SYMMETRY_PAIR", "$.operation",
+      "Both the existing pair and its replacement are required.");
+  }
+  const index = bundle.anatomy.symmetryPairs.findIndex((pair) => sameSymmetryPair(pair, operation.previous));
+  if (index < 0) {
+    return failure(bundle, "UNKNOWN_SYMMETRY_PAIR", "$.operation.previous",
+      "The selected symmetry pair does not exist.");
+  }
+  const candidate = cloneValue(bundle);
+  candidate.anatomy.symmetryPairs[index] = cloneValue(operation.definition);
+  return commit(candidate);
+}
+
+function removeSymmetryPair(bundle, operation) {
+  const target = { aJointId: operation.aJointId, bJointId: operation.bJointId };
+  const index = bundle.anatomy.symmetryPairs.findIndex((pair) => sameSymmetryPair(pair, target));
+  if (index < 0) {
+    return failure(bundle, "UNKNOWN_SYMMETRY_PAIR", "$.operation",
+      "The selected symmetry pair does not exist.");
+  }
+  const candidate = cloneValue(bundle);
+  const [removed] = candidate.anatomy.symmetryPairs.splice(index, 1);
+  return commit(candidate, { symmetryPairs: [cloneValue(removed)] });
+}
+
 function getVisualProfileCollection(bundle, operation) {
   const collection = operation.profileType;
   if (!["joints", "segments", "surfaces"].includes(collection)) return null;
@@ -460,6 +502,9 @@ function renameJoint(bundle, operation) {
  * - { type: "remove-constraint", definitionId }
  * - { type: "add|update-surface", definition }
  * - { type: "remove-surface", definitionId }
+ * - { type: "add-symmetry-pair", definition }
+ * - { type: "update-symmetry-pair", previous, definition }
+ * - { type: "remove-symmetry-pair", aJointId, bJointId }
  * - { type: "add-visual-profile", profileType, definition }
  * - { type: "update-visual-profile", profileType, definitionId, definition }
  * - { type: "remove-visual-profile", profileType, definitionId }
@@ -500,6 +545,15 @@ export function applyAnatomyOperation(bundle, operation) {
       break;
     case "remove-surface":
       result = removeDefinition(snapshot, operation, "surfaces", "surface");
+      break;
+    case "add-symmetry-pair":
+      result = addSymmetryPair(snapshot, operation);
+      break;
+    case "update-symmetry-pair":
+      result = updateSymmetryPair(snapshot, operation);
+      break;
+    case "remove-symmetry-pair":
+      result = removeSymmetryPair(snapshot, operation);
       break;
     case "add-visual-profile":
       result = addVisualProfile(snapshot, operation);
