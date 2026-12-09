@@ -690,7 +690,7 @@ tryDragAnatomyJoint(anatomy, referencePose, currentPose, jointId, targetX, targe
 
 Контракт первой версии:
 
-- Принимает AnatomyDefinition и две PoseDefinition; `referencePose.id` обязан совпадать с `anatomy.referencePoseId`, а обе позы должны принадлежать `anatomy.id`.
+- Принимает AnatomyDefinition и две PoseDefinition; обе позы должны иметь ID и принадлежать `anatomy.id`. `anatomy.referencePoseId` выбирает каноническую нейтральную позу bundle, но явно переданный referencePose может быть временной базой текущей сессии (например, после 3D-поворота). Это сохраняет существующую семантику редактора, где committed rotation становится новой нейтральной базой drag.
 - Структура AnatomyDefinition проверяется через `validateAnatomyDefinition()`; все суставы обеих поз должны иметь конечные x/y и конечный z, если он задан.
 - Топология берётся исключительно из `segments[]`; legacy `joint.parent` не читается.
 - Перемещение сегмента определяется его incoming SegmentDefinition. Ограничение ищется по `outgoingSegmentId`, поэтому разные ветви одного pivot независимы.
