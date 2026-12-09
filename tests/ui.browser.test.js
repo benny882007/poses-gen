@@ -1180,7 +1180,7 @@ test("anatomy constructor manages ordered polygon surfaces with validation and u
 
   await page.locator("#anatomySurfaceSelect").selectOption("");
   await page.locator("#anatomySurfaceId").fill("test-membrane");
-  await page.locator("#anatomySurfaceAnchors").fill("pelvis\\nneck\\nhead");
+  await page.locator("#anatomySurfaceAnchors").fill("pelvis\nneck\nhead");
   await page.locator("#anatomySurfaceClosed").check();
   await page.locator("#anatomySurfaceAdd").click();
   let bundle = await exportBundle();
@@ -1189,7 +1189,7 @@ test("anatomy constructor manages ordered polygon surfaces with validation and u
   assert.equal(surface.closed, true);
   assert.equal(validateAnatomyBundle(bundle).valid, true);
 
-  await page.locator("#anatomySurfaceAnchors").fill("head\\nneck\\npelvis");
+  await page.locator("#anatomySurfaceAnchors").fill("head\nneck\npelvis");
   await page.locator("#anatomySurfaceClosed").uncheck();
   await page.locator("#anatomySurfaceSave").click();
   bundle = await exportBundle();
@@ -1209,7 +1209,7 @@ test("anatomy constructor manages ordered polygon surfaces with validation and u
   assert.deepEqual(surface.anchorJointIds, ["head", "neck", "pelvis"]);
 
   const undoCountBeforeInvalid = await page.locator("#anatomyUndo").innerText();
-  await page.locator("#anatomySurfaceAnchors").fill("head\\nmissing-joint\\npelvis");
+  await page.locator("#anatomySurfaceAnchors").fill("head\nmissing-joint\npelvis");
   await page.locator("#anatomySurfaceSave").click();
   assert.match(await page.locator("#anatomyStatus").innerText(), /anchor|существующ/i);
   assert.equal(await page.locator("#anatomyUndo").innerText(), undoCountBeforeInvalid);
@@ -1271,19 +1271,36 @@ test("anatomy constructor manages only explicit symmetry pairs and rejects overl
   bundle = await exportBundle();
   assert.deepEqual(bundle.anatomy.symmetryPairs, [{ aJointId: "lShoulder", bJointId: "rShoulder" }]);
 
-  await page.locator("#anatomySymmetryA").selectOption("head");
-  await page.locator("#anatomySymmetryB").selectOption("neck");
-  await page.locator("#anatomySymmetrySave").click();
-  assert.match(await page.locator("#anatomyStatus").innerText(), /симметр|pair|сустав/i);
+  await page.locator("#anatomySymmetryA").selectOption("lHip");
+  await page.locator("#anatomySymmetryB").selectOption("rHip");
+  await page.locator("#anatomySymmetryAdd").click();
   bundle = await exportBundle();
-  assert.deepEqual(bundle.anatomy.symmetryPairs, [{ aJointId: "lShoulder", bJointId: "rShoulder" }]);
+  assert.deepEqual(bundle.anatomy.symmetryPairs, [
+    { aJointId: "lShoulder", bJointId: "rShoulder" },
+    { aJointId: "lHip", bJointId: "rHip" },
+  ]);
 
+  await page.locator("#anatomySymmetrySelect").selectOption({ label: "lShoulder ↔ rShoulder" });
+  await page.locator("#anatomySymmetryA").selectOption("lShoulder");
+  await page.locator("#anatomySymmetryB").selectOption("lHip");
+  await page.locator("#anatomySymmetrySave").click();
+  assert.match(await page.locator("#anatomyStatus").innerText(), /overlapping|перекрыва|multiple|нескольк/i);
+  bundle = await exportBundle();
+  assert.deepEqual(bundle.anatomy.symmetryPairs, [
+    { aJointId: "lShoulder", bJointId: "rShoulder" },
+    { aJointId: "lHip", bJointId: "rHip" },
+  ]);
+
+  await page.locator("#anatomySymmetrySelect").selectOption({ label: "lShoulder ↔ rShoulder" });
   await page.locator("#anatomySymmetryRemove").click();
   bundle = await exportBundle();
-  assert.deepEqual(bundle.anatomy.symmetryPairs, []);
+  assert.deepEqual(bundle.anatomy.symmetryPairs, [{ aJointId: "lHip", bJointId: "rHip" }]);
   await page.locator("#anatomyUndo").click();
   bundle = await exportBundle();
-  assert.deepEqual(bundle.anatomy.symmetryPairs, [{ aJointId: "lShoulder", bJointId: "rShoulder" }]);
+  assert.deepEqual(bundle.anatomy.symmetryPairs, [
+    { aJointId: "lShoulder", bJointId: "rShoulder" },
+    { aJointId: "lHip", bJointId: "rHip" },
+  ]);
   assert.equal(validateAnatomyBundle(bundle).valid, true);
   assert.deepEqual(errors, []);
   await page.close();
