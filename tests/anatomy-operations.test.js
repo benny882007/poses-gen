@@ -217,6 +217,82 @@ test("remove-subtree rejects root removal and unknown joints without mutation", 
   assert.equal(JSON.stringify(bundle), before);
 });
 
+test("reparent-subtree moves a branch and retargets its descendant constraints", () => {
+  const bundle = makeBundle();
+  bundle.anatomy.joints.push({ id: "leaf", label: "Leaf" });
+  bundle.anatomy.segments.push({ id: "tip-leaf", fromJointId: "tip", toJointId: "leaf" });
+  bundle.anatomy.constraints.push({
+    id: "leaf-hinge",
+    pivotJointId: "tip",
+    incomingSegmentId: "pivot-tip",
+    outgoingSegmentId: "tip-leaf",
+    type: "hinge",
+    minAngle: -15,
+    maxAngle: 25,
+  });
+  for (const pose of bundle.poses) {
+    pose.jointPositions.leaf = { x: 0.3, y: 0.2, z: 0 };
+  }
+  const before = JSON.stringify(bundle);
+  const result = applyAnatomyOperation(bundle, {
+    type: "reparent-subtree",
+    jointId: "tip",
+    newParentJointId: "branch",
+    segment: { id: "branch-tip", role: "reattached" },
+    constraint: {
+      id: "branch-tip-hinge",
+      pivotJointId: "branch",
+      incomingSegmentId: "pivot-branch",
+      outgoingSegmentId: "branch-tip",
+      type: "hinge",
+      minAngle: -20,
+      maxAngle: 35,
+    },
+  });
+
+  assert.equal(result.valid, true);
+  assert.equal(result.bundle.anatomy.segments.some((segment) => segment.id === "pivot-tip"), false);
+  assert.ok(result.bundle.anatomy.segments.some((segment) =>
+    segment.id === "branch-tip" && segment.fromJointId === "branch" && segment.toJointId === "tip"));
+  const leafConstraint = result.bundle.anatomy.constraints.find((item) => item.id === "leaf-hinge");
+  assert.equal(leafConstraint.incomingSegmentId, "branch-tip");
+  assert.equal(result.bundle.anatomy.constraints.some((item) => item.id === "tip-hinge"), false);
+  assert.ok(result.bundle.anatomy.constraints.some((item) => item.id === "branch-tip-hinge"));
+  assert.equal(result.removed.segments[0].id, "pivot-tip");
+  assert.equal(result.removed.constraints[0].id, "tip-hinge");
+  assert.equal(result.removed.updatedConstraintsBefore[0].incomingSegmentId, "pivot-tip");
+  for (const pose of result.bundle.poses) {
+    assert.deepEqual(pose.jointPositions.leaf, { x: 0.3, y: 0.2, z: 0 });
+  }
+  assert.equal(JSON.stringify(bundle), before);
+  assert.equal(validateAnatomyBundle(result.bundle).valid, true);
+});
+
+test("reparent-subtree rejects root moves and moves that would create a cycle", () => {
+  const bundle = makeBundle();
+  const before = JSON.stringify(bundle);
+  const root = applyAnatomyOperation(bundle, {
+    type: "reparent-subtree",
+    jointId: "root",
+    newParentJointId: "tip",
+    segment: { id: "new-root-edge" },
+  });
+  const cycle = applyAnatomyOperation(bundle, {
+    type: "reparent-subtree",
+    jointId: "pivot",
+    newParentJointId: "tip",
+    segment: { id: "cycle-edge" },
+  });
+
+  assert.equal(root.valid, false);
+  assert.ok(root.errors.some((error) => error.code === "CANNOT_REPARENT_ROOT"));
+  assert.equal(cycle.valid, false);
+  assert.ok(cycle.errors.some((error) => error.code === "REPARENT_CYCLE"));
+  assert.equal(root.bundle, bundle);
+  assert.equal(cycle.bundle, bundle);
+  assert.equal(JSON.stringify(bundle), before);
+});
+
 test("rename-joint changes only its label and preserves IDs and extension metadata", () => {
   const bundle = makeBundle();
   const before = JSON.stringify(bundle);
