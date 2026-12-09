@@ -679,3 +679,31 @@ Legacy `kind/thick` используются не только для сегме
 11. Проверка чистоты конвертера: он не мутирует legacy species/presets и не меняет результат legacy JSON export. Конвертер не обращается к localStorage; сохранение неизвестных дополнительных joint IDs в localStorage проверяется отдельным browser-тестом UI (нормализация, редактирование, reload).
 
 До прохождения этих проверок конвертер остаётся изолированным migration utility; текущий UI, localStorage, экспорт и solver продолжают использовать legacy species.
+
+## 16. Первый AnatomyDefinition drag solver
+
+Добавлен изолированный модуль `anatomy-solver.js` с API:
+
+```js
+tryDragAnatomyJoint(anatomy, referencePose, currentPose, jointId, targetX, targetY, options)
+```
+
+Контракт первой версии:
+
+- Принимает AnatomyDefinition и две PoseDefinition; `referencePose.id` обязан совпадать с `anatomy.referencePoseId`, а обе позы должны принадлежать `anatomy.id`.
+- Структура AnatomyDefinition проверяется через `validateAnatomyDefinition()`; все суставы обеих поз должны иметь конечные x/y и конечный z, если он задан.
+- Топология берётся исключительно из `segments[]`; legacy `joint.parent` не читается.
+- Перемещение сегмента определяется его incoming SegmentDefinition. Ограничение ищется по `outgoingSegmentId`, поэтому разные ветви одного pivot независимы.
+- Hinge вычисляет нейтральный угол из reference pose; диапазон `minAngle/maxAngle` — signed отклонение от нейтрали в градусах.
+- `bendDirection: negative` инвертирует знак угловой конвенции; по умолчанию знак положительный.
+- `free` не ограничивает направление; `fixed` сохраняет нейтральный относительный угол (эквивалент диапазона 0°..0°).
+- `options.enforceConstraints=false` отключает ограничения для конкретной операции, не меняя AnatomyDefinition.
+- Сохраняется 3D-длина перетаскиваемого сегмента при неизменном z; выбранный сустав и всё его поддерево получают одну общую XY-трансляцию.
+- Границы по умолчанию: x/y от 0.02 до 0.98. Общая трансляция ограничивается так, чтобы не деформировать поддерево.
+- Неопределённые reference/current incoming/outgoing XY-направления не заменяются нулём: соответствующее ограничение пропускается с warning.
+- Нулевая 3D-длина и нулевое целевое направление отклоняются; нулевая доступная XY-длина возвращает unchanged с warning.
+- Входные anatomy и poses не мутируются; дополнительные joint IDs и метаданные сохраняются.
+
+Результат имеет ту же транзакционную форму `{ status, pose, warnings, error }`, что и strict legacy drag API. Модуль пока не подключён к UI и не заменяет legacy solver.
+
+**Граница текущей реализации:** это 2D XY hinge solver с сохранением 3D длины, а не полноценный 3D суставной solver. Он пока не имеет differential parity tests на всех legacy species/presets. До таких тестов миграция и runtime-переключение запрещены.
