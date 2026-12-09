@@ -1335,8 +1335,8 @@ test("anatomy reference preview renders all joints, segments, and ordered dragon
   assert.equal(await page.locator("#anatomyPreview [data-joint-id]").count(), 30);
   assert.equal(await page.locator("#anatomyPreview [data-segment-id]").count(), 29);
   assert.equal(await page.locator("#anatomyPreview polygon[data-surface-id]").count(), 2);
-  assert.equal(await page.locator("#anatomyPreview polygon[data-surface-id='wingR']").getAttribute("data-anchor-order"), "chest|rWing|rWingMid|rWingTip");
-  assert.equal(await page.locator("#anatomyPreview polygon[data-surface-id='wingL']").getAttribute("data-anchor-order"), "chest|lWing|lWingMid|lWingTip");
+  assert.equal(await page.locator("#anatomyPreview polygon[data-surface-id='surface:membrane:0']").getAttribute("data-anchor-order"), "chest|rWing|rWingMid|rWingTip");
+  assert.equal(await page.locator("#anatomyPreview polygon[data-surface-id='surface:membrane:1']").getAttribute("data-anchor-order"), "chest|lWing|lWingMid|lWingTip");
   assert.deepEqual(errors, []);
   await page.close();
 });
