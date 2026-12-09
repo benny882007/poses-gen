@@ -269,6 +269,23 @@ test("valid conversion preserves source presets and leaves legacy JSON export un
   }
 });
 
+test("legacy JSON export preserves unknown joint coordinates through serialization", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const pose = structuredClone(species.presets[0].pose);
+  pose.extensionTail = { x: 0.73, y: 0.62, z: 0.19, source: "newer-editor" };
+  pose.futureWing = { x: 0.31, y: 0.27 };
+
+  const exported = poseJson(species, pose, 1200, 800);
+  const serialized = JSON.stringify(exported);
+  const restored = JSON.parse(serialized);
+
+  assert.deepEqual(restored.extraJoints, {
+    extensionTail: { x: 0.73 * 1200, y: 0.62 * 800, z: 0.19 },
+    futureWing: { x: 0.31 * 1200, y: 0.27 * 800, z: 0 },
+  });
+  assert.equal(restored.joints.some((joint) => joint.id === "extensionTail"), false);
+});
+
 test("converter preserves the exact legacy surface visual style", () => {
   const expected = {
     fill: "rgba(150, 130, 200, 0.35)",
