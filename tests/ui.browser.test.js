@@ -1014,8 +1014,8 @@ test("anatomy constructor edits constraints per outgoing branch and preserves in
   assert.equal(Object.hasOwn(headConstraint, "minAngle"), false);
   assert.equal(Object.hasOwn(headConstraint, "maxAngle"), false);
   assert.equal(shoulderConstraint.type, "hinge");
-  assert.equal(shoulderConstraint.minAngle, -0);
-  assert.equal(shoulderConstraint.maxAngle, 140);
+  assert.equal(shoulderConstraint.minAngle, -15);
+  assert.equal(shoulderConstraint.maxAngle, 150);
 
   await page.locator("#anatomyUndo").click();
   bundle = await exportBundle();
@@ -1035,6 +1035,49 @@ test("anatomy constructor edits constraints per outgoing branch and preserves in
   assert.equal(fixed.type, "fixed");
   assert.equal(fixed.minAngle, 0);
   assert.equal(fixed.maxAngle, 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+
+test("anatomy constructor can add a hinge constraint to a newly added branch", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  await page.locator("#anatomyAddId").fill("extraDigit");
+  await page.locator("#anatomyAddLabel").fill("Extra digit");
+  await page.locator("#anatomyAddParent").selectOption("head");
+  await page.locator("#anatomyAddX").fill("0.62");
+  await page.locator("#anatomyAddY").fill("0.12");
+  await page.locator("#anatomyAddZ").fill("0");
+  await page.locator("#anatomyAddButton").click();
+
+  await page.locator("#anatomySegmentSelect").selectOption("segment:extraDigit");
+  assert.equal(await page.locator("#anatomySaveConstraint").innerText(), "Добавить ограничение");
+  assert.equal(await page.locator("#anatomySaveConstraint").isEnabled(), true);
+  await page.locator("#anatomyConstraintMin").fill("-20");
+  await page.locator("#anatomyConstraintMax").fill("50");
+  await page.locator("#anatomySaveConstraint").click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#anatomyExport").click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const bundle = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const added = bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === "segment:extraDigit");
+  assert.deepEqual(added, {
+    id: "constraint:segment:extraDigit",
+    pivotJointId: "head",
+    incomingSegmentId: "segment:head",
+    outgoingSegmentId: "segment:extraDigit",
+    type: "hinge",
+    minAngle: -20,
+    maxAngle: 50,
+  });
+  assert.equal(validateAnatomyBundle(bundle).valid, true);
   assert.deepEqual(errors, []);
   await page.close();
 });
