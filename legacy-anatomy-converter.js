@@ -65,7 +65,7 @@ function copyUnknownFields(record, knownFields) {
 }
 
 function collectLegacyExtras(species) {
-  const jointFields = ["id", "label", "parent", "flex", "hyperext", "bendSign", "kind", "thick"];
+  const jointFields = ["id", "label", "parent", "flex", "hyperext", "bendSign", "kind", "thick", "restAngle"];
   const presetFields = ["id", "label", "pose"];
   return {
     species: copyUnknownFields(species, ["id", "label", "joints", "presets", "membranes"]),
