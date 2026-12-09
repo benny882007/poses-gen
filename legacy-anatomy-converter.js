@@ -49,6 +49,37 @@ function clonePoint(point) {
   return cloneValue(point);
 }
 
+function copyUnknownFields(record, knownFields) {
+  const known = new Set(knownFields);
+  const extras = {};
+  for ( (const [key, value] of Object.entries(record)) {
+    if (known.has(key)) continue;
+    Object.defineProperty(extras, key, {
+      value: cloneValue(value),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  }
+  return extras;
+}
+
+function collectLegacyExtras(species) {
+  const jointFields = ["id", "label", "parent", "flex", "hyperext", "bendSign", "kind", "thick"];
+  const presetFields = ["id", "label", "pose"];
+  return {
+    species: copyUnknownFields(species, ["id", "label", "joints", "presets", "membranes"]),
+    joints: Object.fromEntries(species.joints.flatMap((joint) => {
+      const extras = copyUnknownFields(joint, jointFields);
+      return Object.keys(extras).length ? [[joint.id, extras]] : [];
+    })),
+    presets: Object.fromEntries(species.presets.flatMap((preset) => {
+      const extras = copyUnknownFields(preset, presetFields);
+      return Object.keys(extras).length ? [[preset.id, extras]] : [];
+    })),
+  };
+}
+
 function symmetryPairsFor(joints) {
   const ids = new Set(joints.map((joint) => joint.id));
   const pairs = [];
@@ -332,5 +363,6 @@ export function convertLegacySpecies(species) {
   }
 
   const warnings = referenceWarnings(species, species.presets[0]);
-  return { valid: true, anatomy, poses, visualProfiles, warnings, errors: [] };
+  const legacyExtras = collectLegacyExtras(species);
+  return { valid: true, anatomy, poses, visualProfiles, legacyExtras, warnings, errors: [] };
 }
