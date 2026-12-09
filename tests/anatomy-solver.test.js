@@ -280,11 +280,28 @@ test("invalid anatomy, pose ownership and missing points are rejected transactio
   assert.equal(result.pose, missing);
 });
 
-test("reference pose identity and epsilon are validated", () => {
+test("explicit transient reference baselines are accepted for rotated editing sessions", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  referencePose.jointPositions.arm = { x: 0.4, y: 0.7, z: 0 };
+  currentPose.jointPositions.arm = { x: 0.4, y: 0.7, z: 0 };
+  referencePose.id = "transient-rotated-baseline";
+  const target = 170 * Math.PI / 180;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + 0.2 * Math.cos(target), 0.5 + 0.2 * Math.sin(target),
+  );
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm) - 110) < 1e-8);
+});
+
+test("reference and current pose ownership and epsilon are validated", () => {
   const { anatomy, referencePose, currentPose } = fixture();
   assert.equal(tryDragAnatomyJoint(
-    anatomy, { ...referencePose, id: "wrong" }, currentPose, "arm", 0.4, 0.7,
+    anatomy, { ...referencePose, anatomyId: "other" }, currentPose, "arm", 0.4, 0.7,
   ).error.code, "invalid-reference-pose");
+  assert.equal(tryDragAnatomyJoint(
+    anatomy, referencePose, { ...currentPose, id: "" }, "arm", 0.4, 0.7,
+  ).error.code, "invalid-current-pose");
   assert.equal(tryDragAnatomyJoint(
     anatomy, referencePose, currentPose, "arm", 0.4, 0.7, { epsilon: 0 },
   ).error.code, "invalid-epsilon");
