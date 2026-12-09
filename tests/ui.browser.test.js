@@ -105,6 +105,19 @@ test("unknown extra pose joints survive storage normalization, edits, and reload
   await page.reload();
   const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
   assert.deepEqual(restored.pose.extensionTail, edited.pose.extensionTail);
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#btnJson").click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const exported = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  assert.deepEqual(exported.extraJoints.extensionTail, {
+    x: (1 - extraPoint.x) * 768,
+    y: extraPoint.y * 768,
+    z: extraPoint.z,
+  });
   assert.deepEqual(errors, []);
   await page.close();
 });
