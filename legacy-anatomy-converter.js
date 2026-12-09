@@ -1,5 +1,5 @@
 import { KIND_COLOR } from "./model-data.js";
-import { validateAnatomyDefinition } from "./anatomy-model.js";
+import { validateAnatomyBundle } from "./anatomy-model.js";
 
 const SPECIAL_SYMMETRY_PAIRS = [
   ["frHip", "flHip"],
@@ -332,36 +332,15 @@ export function convertLegacySpecies(species) {
     })),
   };
 
-  const anatomyValidation = validateAnatomyDefinition(anatomy);
-  if (!anatomyValidation.valid) {
+  const bundleValidation = validateAnatomyBundle({ anatomy, poses, visualProfiles });
+  if (!bundleValidation.valid) {
     return {
       valid: false,
       anatomy,
       poses,
       visualProfiles,
       warnings: [],
-      errors: anatomyValidation.errors,
-    };
-  }
-
-  const profileIds = new Set([
-    ...visualProfiles.joints.map((profile) => profile.id),
-    ...visualProfiles.segments.map((profile) => profile.id),
-    ...visualProfiles.surfaces.map((profile) => profile.id),
-  ]);
-  const profileReferences = [
-    ...anatomy.joints.map((joint) => joint.visualProfileId),
-    ...anatomy.segments.map((segment) => segment.visualProfileId),
-    ...anatomy.surfaces.map((surface) => surface.visualProfileId),
-  ];
-  if (profileReferences.some((id) => !profileIds.has(id))) {
-    return {
-      valid: false,
-      anatomy,
-      poses,
-      visualProfiles,
-      warnings: [],
-      errors: [fail("UNKNOWN_VISUAL_PROFILE", "$.visualProfiles", "Every anatomy visualProfileId must resolve in the bundle registry.")],
+      errors: bundleValidation.errors,
     };
   }
 
