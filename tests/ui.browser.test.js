@@ -1081,3 +1081,80 @@ test("anatomy constructor can add a hinge constraint to a newly added branch", a
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("anatomy constructor reparents a complete subtree, preserves every pose and retargets descendant constraints", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  async function exportBundle() {
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#anatomyExport").click();
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  }
+
+  const before = await exportBundle();
+  await page.locator("#anatomyJointSelect").selectOption("rShoulder");
+  assert.equal(await page.locator("#anatomyReparentButton").isEnabled(), true);
+  await page.locator("#anatomyReparentParent").selectOption("lHip");
+  await page.locator("#anatomyReparentSegmentId").fill("segment:shoulder-under-hip");
+  await page.locator("#anatomyReparentSegmentRole").fill("relocated-shoulder-link");
+  await page.locator("#anatomyReparentAddConstraint").check();
+  await page.locator("#anatomyReparentMin").fill("-25");
+  await page.locator("#anatomyReparentMax").fill("65");
+  await page.locator("#anatomyReparentButton").click();
+
+  const moved = await exportBundle();
+  const movedEdge = moved.anatomy.segments.find((item) => item.id === "segment:shoulder-under-hip");
+  assert.deepEqual(
+    { from: movedEdge.fromJointId, to: movedEdge.toJointId, role: movedEdge.role },
+    { from: "lHip", to: "rShoulder", role: "relocated-shoulder-link" },
+  );
+  assert.equal(moved.anatomy.segments.some((item) => item.id === "segment:rShoulder"), false);
+  assert.deepEqual(moved.poses.map((pose) => pose.jointPositions), before.poses.map((pose) => pose.jointPositions));
+
+  const elbowConstraint = moved.anatomy.constraints.find((item) => item.outgoingSegmentId === "segment:rElbow");
+  assert.equal(elbowConstraint.incomingSegmentId, "segment:shoulder-under-hip");
+  assert.equal(moved.anatomy.constraints.some((item) => item.outgoingSegmentId === "segment:rShoulder"), false);
+  const addedConstraint = moved.anatomy.constraints.find((item) => item.outgoingSegmentId === "segment:shoulder-under-hip");
+  assert.deepEqual(
+    { pivot: addedConstraint.pivotJointId, incoming: addedConstraint.incomingSegmentId, min: addedConstraint.minAngle, max: addedConstraint.maxAngle },
+    { pivot: "lHip", incoming: "segment:lHip", min: -25, max: 65 },
+  );
+  assert.equal(validateAnatomyBundle(moved).valid, true);
+
+  await page.locator("#anatomyUndo").click();
+  const undone = await exportBundle();
+  assert.ok(undone.anatomy.segments.some((item) => item.id === "segment:rShoulder" && item.fromJointId === "neck"));
+  assert.equal(undone.anatomy.constraints.some((item) => item.outgoingSegmentId === "segment:shoulder-under-hip"), false);
+  assert.deepEqual(undone.poses.map((pose) => pose.jointPositions), before.poses.map((pose) => pose.jointPositions));
+
+  await page.locator("#anatomyRedo").click();
+  const redone = await exportBundle();
+  assert.ok(redone.anatomy.segments.some((item) => item.id === "segment:shoulder-under-hip"));
+  assert.equal(validateAnatomyBundle(redone).valid, true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("anatomy constructor prevents reparenting the root and excludes descendants as new parents", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  await page.locator("#anatomyJointSelect").selectOption("pelvis");
+  assert.equal(await page.locator("#anatomyReparentButton").isDisabled(), true);
+
+  await page.locator("#anatomyJointSelect").selectOption("rShoulder");
+  const parentOptions = page.locator("#anatomyReparentParent option");
+  assert.equal(await page.locator("#anatomyReparentParent option[value='rShoulder']").isDisabled(), true);
+  assert.equal(await page.locator("#anatomyReparentParent option[value='rElbow']").isDisabled(), true);
+  assert.equal(await page.locator("#anatomyReparentParent option[value='rHand']").isDisabled(), true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
