@@ -620,7 +620,7 @@ test("serialized storage round-trip preserves every species pose and unknown joi
 
 test("stored-pose normalization isolates malformed known and unknown points", () => {
   const species = SPECIES.find((item) => item.id === "human");
-  const validExtra = { x: 0.7, y: 0.2, z: 0.3 };
+  const validExtra = { x: 0.7, y: 0.2, z: 0.3, source: "future-schema", metadata: { confidence: 0.9 } };
   const restored = normalizeStoredPose(species, {
     pelvis: { x: 0.2, y: 0.4, z: 0.1 },
     head: { x: Infinity, y: 0.1 },
@@ -633,7 +633,7 @@ test("stored-pose normalization isolates malformed known and unknown points", ()
     ...species.presets[0].pose.head,
     z: species.presets[0].pose.head.z ?? 0,
   });
-  assert.deepEqual(restored.futureTail, validExtra);
+  assert.deepEqual(restored.futureTail, { x: 0.7, y: 0.2, z: 0.3 });
   assert.equal(Object.hasOwn(restored, "malformedFutureWing"), false);
   assert.equal(normalizeStoredPose(species, {
     futureTail: validExtra,
