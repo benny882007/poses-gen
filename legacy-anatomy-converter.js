@@ -150,6 +150,9 @@ function validateLegacySpecies(species) {
     if (joint.hyperext != null && (!Number.isFinite(joint.hyperext) || joint.hyperext < 0)) {
       errors.push(fail("INVALID_LEGACY_HYPEREXTENSION", path + ".hyperext", "Hyperextension limit must be finite and non-negative when provided."));
     }
+    if (joint.bendSign != null && joint.bendSign !== -1 && joint.bendSign !== 1) {
+      errors.push(fail("INVALID_LEGACY_BEND_SIGN", path + ".bendSign", "Bend direction must be -1 or 1 when provided."));
+    }
     if (!Array.isArray(KIND_COLOR[joint.kind])) {
       errors.push(fail("UNKNOWN_LEGACY_KIND", path + ".kind", "Joint kind must have a registered color palette."));
     }
