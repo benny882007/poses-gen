@@ -57,6 +57,16 @@ const els = {
   anatomyJointSide: document.getElementById("anatomyJointSide"),
   anatomySaveJoint: document.getElementById("anatomySaveJoint"),
   anatomyRemoveJoint: document.getElementById("anatomyRemoveJoint"),
+  anatomySegmentSelect: document.getElementById("anatomySegmentSelect"),
+  anatomySegmentRole: document.getElementById("anatomySegmentRole"),
+  anatomySegmentLength: document.getElementById("anatomySegmentLength"),
+  anatomySaveSegment: document.getElementById("anatomySaveSegment"),
+  anatomyConstraintContext: document.getElementById("anatomyConstraintContext"),
+  anatomyConstraintType: document.getElementById("anatomyConstraintType"),
+  anatomyConstraintMin: document.getElementById("anatomyConstraintMin"),
+  anatomyConstraintMax: document.getElementById("anatomyConstraintMax"),
+  anatomySaveConstraint: document.getElementById("anatomySaveConstraint"),
+  anatomyRemoveConstraint: document.getElementById("anatomyRemoveConstraint"),
   anatomyUndo: document.getElementById("anatomyUndo"),
   anatomyRedo: document.getElementById("anatomyRedo"),
   anatomyAddId: document.getElementById("anatomyAddId"),
@@ -98,6 +108,7 @@ let editorHistory = null;
 let historyGroupActive = false;
 let anatomyWorkspace = null;
 let anatomySelectedJointId = null;
+let anatomySelectedSegmentId = null;
 let pendingAnatomyRemovalId = null;
 
 let canvas = els.canvas;
@@ -540,6 +551,50 @@ function renderAnatomyEditor() {
     els.anatomyAddParent.appendChild(option);
   }
   if (anatomySelectedJointId) els.anatomyAddParent.value = anatomySelectedJointId;
+
+  if (!bundle.anatomy.segments.some((segment) => segment.id === anatomySelectedSegmentId)) {
+    anatomySelectedSegmentId = bundle.anatomy.segments[0]?.id ?? null;
+  }
+  els.anatomySegmentSelect.replaceChildren();
+  for (const segment of bundle.anatomy.segments) {
+    const from = joints.find((joint) => joint.id === segment.fromJointId);
+    const to = joints.find((joint) => joint.id === segment.toJointId);
+    const option = document.createElement("option");
+    option.value = segment.id;
+    option.textContent = `${from?.label ?? segment.fromJointId} → ${to?.label ?? segment.toJointId} · ${segment.id}`;
+    option.selected = segment.id === anatomySelectedSegmentId;
+    els.anatomySegmentSelect.appendChild(option);
+  }
+  const selectedSegment = bundle.anatomy.segments.find((segment) => segment.id === anatomySelectedSegmentId);
+  els.anatomySegmentRole.value = selectedSegment?.role ?? "";
+  els.anatomySegmentLength.value = selectedSegment?.length ?? "";
+  els.anatomySegmentRole.disabled = !selectedSegment;
+  els.anatomySegmentLength.disabled = !selectedSegment;
+  els.anatomySaveSegment.disabled = !selectedSegment;
+
+  const incoming = selectedSegment
+    ? bundle.anatomy.segments.find((segment) => segment.toJointId === selectedSegment.fromJointId)
+    : null;
+  const constraint = selectedSegment
+    ? bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === selectedSegment.id)
+    : null;
+  els.anatomyConstraintContext.textContent = selectedSegment
+    ? incoming
+      ? `Ветвь: ${incoming.id} → ${selectedSegment.fromJointId} → ${selectedSegment.id}`
+      : `У сегмента ${selectedSegment.id} нет входящей ветви у pivot; ограничение не применяется.`
+    : "Нет выбранного сегмента.";
+  els.anatomyConstraintType.value = constraint?.type ?? "hinge";
+  els.anatomyConstraintMin.value = constraint?.minAngle ?? -30;
+  els.anatomyConstraintMax.value = constraint?.maxAngle ?? 120;
+  const angular = els.anatomyConstraintType.value === "hinge";
+  els.anatomyConstraintMin.disabled = !angular || !incoming;
+  els.anatomyConstraintMax.disabled = !angular || !incoming;
+  els.anatomyConstraintType.disabled = !incoming;
+  els.anatomySaveConstraint.disabled = !incoming;
+  els.anatomySaveConstraint.textContent = constraint ? "Сохранить ограничение" : "Добавить ограничение";
+  els.anatomyRemoveConstraint.disabled = !constraint;
+  els.anatomyConstraintContext.dataset.constraintId = constraint?.id ?? "";
+
   els.anatomyAddButton.disabled = false;
   updateAnatomyHistoryUI();
 }
@@ -578,6 +633,79 @@ function saveSelectedAnatomyJoint() {
     { type: "update-joint", jointId: current.id, definition },
     "Параметры сустава обновлены.",
   );
+}
+
+function saveSelectedAnatomySegment() {
+  const bundle = anatomyBundle();
+  const current = bundle?.anatomy.segments.find((segment) => segment.id === anatomySelectedSegmentId);
+  if (!current) return;
+  const definition = { ...current };
+  const role = els.anatomySegmentRole.value.trim();
+  if (role) definition.role = role;
+  else delete definition.role;
+  const rawLength = els.anatomySegmentLength.value.trim();
+  if (rawLength) {
+    const length = Number(rawLength);
+    if (!Number.isFinite(length) || length <= 0) {
+      setAnatomyStatus("Длина сегмента должна быть положительным конечным числом.", true);
+      return;
+    }
+    definition.length = length;
+  } else {
+    delete definition.length;
+  }
+  applyAnatomyEdit(
+    { type: "update-segment", segmentId: current.id, definition },
+    "Параметры сегмента обновлены.",
+  );
+}
+
+function saveSelectedAnatomyConstraint() {
+  const bundle = anatomyBundle();
+  const segment = bundle?.anatomy.segments.find((item) => item.id === anatomySelectedSegmentId);
+  if (!segment) return;
+  const incoming = bundle.anatomy.segments.find((item) => item.toJointId === segment.fromJointId);
+  if (!incoming) {
+    setAnatomyStatus("Для ограничения ветви необходим входящий сегмент у pivot.", true);
+    return;
+  }
+  const existing = bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === segment.id);
+  const type = els.anatomyConstraintType.value;
+  const definition = {
+    id: existing?.id ?? `constraint:${segment.id}`,
+    pivotJointId: segment.fromJointId,
+    incomingSegmentId: incoming.id,
+    outgoingSegmentId: segment.id,
+    type,
+  };
+  if (type === "hinge") {
+    const minAngle = Number(els.anatomyConstraintMin.value);
+    const maxAngle = Number(els.anatomyConstraintMax.value);
+    if (!els.anatomyConstraintMin.value.trim() || !els.anatomyConstraintMax.value.trim() ||
+        !Number.isFinite(minAngle) || !Number.isFinite(maxAngle) || minAngle > maxAngle) {
+      setAnatomyStatus("Для hinge укажи конечные границы угла: минимум не больше максимума.", true);
+      return;
+    }
+    definition.minAngle = minAngle;
+    definition.maxAngle = maxAngle;
+  } else if (type === "fixed") {
+    definition.minAngle = 0;
+    definition.maxAngle = 0;
+  }
+  const operation = existing
+    ? { type: "update-constraint", definitionId: existing.id, definition: { ...existing, ...definition } }
+    : { type: "add-constraint", definition };
+  applyAnatomyEdit(operation, existing ? "Ограничение ветви обновлено." : "Ограничение ветви добавлено.");
+}
+
+function removeSelectedAnatomyConstraint() {
+  const bundle = anatomyBundle();
+  const existing = bundle?.anatomy.constraints.find((item) => item.outgoingSegmentId === anatomySelectedSegmentId);
+  if (!existing) return;
+  if (applyAnatomyEdit(
+    { type: "remove-constraint", definitionId: existing.id },
+    "Ограничение ветви удалено.",
+  )) renderAnatomyEditor();
 }
 
 function addAnatomyJointFromForm() {
@@ -986,6 +1114,14 @@ function attachListeners() {
   });
   els.anatomySaveJoint.addEventListener("click", saveSelectedAnatomyJoint);
   els.anatomyRemoveJoint.addEventListener("click", removeSelectedAnatomySubtree);
+  els.anatomySegmentSelect.addEventListener("change", (event) => {
+    anatomySelectedSegmentId = event.target.value;
+    renderAnatomyEditor();
+  });
+  els.anatomySaveSegment.addEventListener("click", saveSelectedAnatomySegment);
+  els.anatomyConstraintType.addEventListener("change", () => renderAnatomyEditor());
+  els.anatomySaveConstraint.addEventListener("click", saveSelectedAnatomyConstraint);
+  els.anatomyRemoveConstraint.addEventListener("click", removeSelectedAnatomyConstraint);
   els.anatomyAddButton.addEventListener("click", addAnatomyJointFromForm);
   els.anatomyUndo.addEventListener("click", undoAnatomyEdit);
   els.anatomyRedo.addEventListener("click", redoAnatomyEdit);
