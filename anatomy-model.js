@@ -42,7 +42,9 @@ export function validateAnatomyDefinition(anatomy) {
   if (!isNonEmptyString(anatomy.label)) {
     add("INVALID_LABEL", "$.label", "Expected a non-empty label.");
   }
-  if (anatomy.schemaVersion !== 1) {
+  if (!Number.isInteger(anatomy.schemaVersion) || anatomy.schemaVersion < 1) {
+    add("INVALID_SCHEMA_VERSION", "$.schemaVersion", "Expected a positive integer schema version.");
+  } else if (anatomy.schemaVersion !== 1) {
     add("UNSUPPORTED_SCHEMA_VERSION", "$.schemaVersion", "This validator supports AnatomyDefinition schemaVersion 1 only.");
   }
   if (!isNonEmptyString(anatomy.referencePoseId)) {
