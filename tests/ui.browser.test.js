@@ -1106,6 +1106,7 @@ test("anatomy constructor reparents a complete subtree, preserves every pose and
   await page.locator("#anatomyReparentSegmentId").fill("segment:shoulder-under-hip");
   await page.locator("#anatomyReparentSegmentRole").fill("relocated-shoulder-link");
   await page.locator("#anatomyReparentAddConstraint").check();
+  assert.equal(await page.locator("#anatomyReparentParent").inputValue(), "lHip");
   await page.locator("#anatomyReparentMin").fill("-25");
   await page.locator("#anatomyReparentMax").fill("65");
   await page.locator("#anatomyReparentButton").click();
