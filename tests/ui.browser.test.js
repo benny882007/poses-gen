@@ -944,3 +944,97 @@ test("invalid AnatomyBundle imports preserve the current workspace and its undo 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("anatomy constructor edits segment metadata without changing endpoints and supports undo/redo", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomySegmentSelect").selectOption("segment:head");
+  await page.locator("#anatomySegmentRole").fill("cranial-link");
+  await page.locator("#anatomySegmentLength").fill("0.123");
+  await page.locator("#anatomySaveSegment").click();
+
+  async function exportBundle() {
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#anatomyExport").click();
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  }
+
+  const edited = await exportBundle();
+  const segment = edited.anatomy.segments.find((item) => item.id === "segment:head");
+  assert.equal(segment.fromJointId, "neck");
+  assert.equal(segment.toJointId, "head");
+  assert.equal(segment.role, "cranial-link");
+  assert.equal(segment.length, 0.123);
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+
+  await page.locator("#anatomyUndo").click();
+  const undone = await exportBundle();
+  const restored = undone.anatomy.segments.find((item) => item.id === "segment:head");
+  assert.equal(Object.hasOwn(restored, "role"), false);
+  assert.equal(Object.hasOwn(restored, "length"), false);
+
+  await page.locator("#anatomyRedo").click();
+  const redone = await exportBundle();
+  assert.equal(redone.anatomy.segments.find((item) => item.id === "segment:head").length, 0.123);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("anatomy constructor edits constraints per outgoing branch and preserves independent sibling limits", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  async function exportBundle() {
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#anatomyExport").click();
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  }
+
+  await page.locator("#anatomySegmentSelect").selectOption("segment:head");
+  assert.match(await page.locator("#anatomyConstraintContext").innerText(), /segment:neck/);
+  await page.locator("#anatomyConstraintType").selectOption("free");
+  assert.equal(await page.locator("#anatomyConstraintMin").isDisabled(), true);
+  await page.locator("#anatomySaveConstraint").click();
+
+  let bundle = await exportBundle();
+  const headConstraint = bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === "segment:head");
+  const shoulderConstraint = bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === "segment:rShoulder");
+  assert.equal(headConstraint.type, "free");
+  assert.equal(Object.hasOwn(headConstraint, "minAngle"), false);
+  assert.equal(Object.hasOwn(headConstraint, "maxAngle"), false);
+  assert.equal(shoulderConstraint.type, "hinge");
+  assert.equal(shoulderConstraint.minAngle, -0);
+  assert.equal(shoulderConstraint.maxAngle, 140);
+
+  await page.locator("#anatomyUndo").click();
+  bundle = await exportBundle();
+  assert.equal(bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === "segment:head").type, "hinge");
+
+  await page.locator("#anatomyRedo").click();
+  bundle = await exportBundle();
+  assert.equal(bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === "segment:head").type, "free");
+
+  await page.locator("#anatomySegmentSelect").selectOption("segment:rShoulder");
+  await page.locator("#anatomyConstraintType").selectOption("fixed");
+  assert.equal(await page.locator("#anatomyConstraintMin").inputValue(), "0");
+  assert.equal(await page.locator("#anatomyConstraintMax").inputValue(), "0");
+  await page.locator("#anatomySaveConstraint").click();
+  bundle = await exportBundle();
+  const fixed = bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === "segment:rShoulder");
+  assert.equal(fixed.type, "fixed");
+  assert.equal(fixed.minAngle, 0);
+  assert.equal(fixed.maxAngle, 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
