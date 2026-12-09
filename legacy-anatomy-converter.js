@@ -52,7 +52,7 @@ function clonePoint(point) {
 function copyUnknownFields(record, knownFields) {
   const known = new Set(knownFields);
   const extras = {};
-  for ( (const [key, value] of Object.entries(record)) {
+  for (const [key, value] of Object.entries(record)) {
     if (known.has(key)) continue;
     Object.defineProperty(extras, key, {
       value: cloneValue(value),
