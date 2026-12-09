@@ -1154,7 +1154,7 @@ test("anatomy constructor prevents reparenting the root and excludes descendants
   const parentOptions = page.locator("#anatomyReparentParent option");
   assert.equal(await page.locator("#anatomyReparentParent option[value='rShoulder']").isDisabled(), true);
   assert.equal(await page.locator("#anatomyReparentParent option[value='rElbow']").isDisabled(), true);
-  assert.equal(await page.locator("#anatomyReparentParent option[value='rHand']").isDisabled(), true);
+  assert.equal(await page.locator("#anatomyReparentParent option[value='rWrist']").isDisabled(), true);
   assert.deepEqual(errors, []);
   await page.close();
 });
