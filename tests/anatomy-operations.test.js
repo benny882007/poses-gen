@@ -625,3 +625,116 @@ test("joint and segment updates reject changed IDs, endpoints, and invalid refer
   assert.equal(invalidReference.valid, false);
   assert.equal(invalidReference.bundle, bundle);
 });
+
+
+test("symmetry pair operations add, update, and remove explicit pairs transactionally", () => {
+  const bundle = makeBundle();
+  bundle.anatomy.symmetryPairs = [];
+  const added = applyAnatomyOperation(bundle, {
+    type: "add-symmetry-pair",
+    definition: { aJointId: "tip", bJointId: "branch", source: "manual" },
+  });
+  assert.equal(added.valid, true);
+  assert.deepEqual(added.bundle.anatomy.symmetryPairs, [
+    { aJointId: "tip", bJointId: "branch", source: "manual" },
+  ]);
+  assert.deepEqual(bundle.anatomy.symmetryPairs, []);
+
+  const updated = applyAnatomyOperation(added.bundle, {
+    type: "update-symmetry-pair",
+    previous: { aJointId: "branch", bJointId: "tip" },
+    definition: { aJointId: "tip", bJointId: "root", source: "edited" },
+  });
+  assert.equal(updated.valid, true);
+  assert.deepEqual(updated.bundle.anatomy.symmetryPairs, [
+    { aJointId: "tip", bJointId: "root", source: "edited" },
+  ]);
+
+  const removed = applyAnatomyOperation(updated.bundle, {
+    type: "remove-symmetry-pair",
+    aJointId: "root",
+    bJointId: "tip",
+  });
+  assert.equal(removed.valid, true);
+  assert.deepEqual(removed.bundle.anatomy.symmetryPairs, []);
+  assert.deepEqual(removed.removed.symmetryPairs, [
+    { aJointId: "tip", bJointId: "root", source: "edited" },
+  ]);
+  assert.equal(validateAnatomyBundle(removed.bundle).valid, true);
+});
+
+test("symmetry pair operations reject self, duplicate, overlapping, and unknown pairs", () => {
+  const bundle = makeBundle();
+  bundle.anatomy.symmetryPairs = [];
+  const self = applyAnatomyOperation(bundle, {
+    type: "add-symmetry-pair",
+    definition: { aJointId: "tip", bJointId: "tip" },
+  });
+  assert.equal(self.valid, false);
+  assert.equal(self.bundle, bundle);
+  assert.ok(self.errors.some((error) => error.code === "SELF_SYMMETRY_PAIR"));
+
+  const first = applyAnatomyOperation(bundle, {
+    type: "add-symmetry-pair",
+    definition: { aJointId: "tip", bJointId: "branch" },
+  });
+  assert.equal(first.valid, true);
+  const duplicate = applyAnatomyOperation(first.bundle, {
+    type: "add-symmetry-pair",
+    definition: { aJointId: "branch", bJointId: "tip" },
+  });
+  assert.equal(duplicate.valid, false);
+  assert.equal(duplicate.bundle, first.bundle);
+  assert.ok(duplicate.errors.some((error) => error.code === "DUPLICATE_SYMMETRY_PAIR"));
+
+  const overlap = applyAnatomyOperation(first.bundle, {
+    type: "add-symmetry-pair",
+    definition: { aJointId: "tip", bJointId: "root" },
+  });
+  assert.equal(overlap.valid, false);
+  assert.equal(overlap.bundle, first.bundle);
+  assert.ok(overlap.errors.some((error) => error.code === "OVERLAPPING_SYMMETRY_PAIR"));
+
+  const unknown = applyAnatomyOperation(bundle, {
+    type: "add-symmetry-pair",
+    definition: { aJointId: "tip", bJointId: "missing" },
+  });
+  assert.equal(unknown.valid, false);
+  assert.equal(unknown.bundle, bundle);
+  assert.ok(unknown.errors.some((error) => error.code === "UNKNOWN_SYMMETRY_JOINT"));
+
+  const unknownRemove = applyAnatomyOperation(first.bundle, {
+    type: "remove-symmetry-pair",
+    aJointId: "root",
+    bJointId: "branch",
+  });
+  assert.equal(unknownRemove.valid, false);
+  assert.equal(unknownRemove.bundle, first.bundle);
+});
+
+test("symmetry pairs are never inferred from left/right joint ID names", () => {
+  const bundle = makeBundle();
+  bundle.anatomy.joints.push(
+    { id: "lWing", label: "Left wing", side: "left" },
+    { id: "rWing", label: "Right wing", side: "right" },
+  );
+  bundle.anatomy.segments.push(
+    { id: "tip-lWing", fromJointId: "tip", toJointId: "lWing" },
+    { id: "branch-rWing", fromJointId: "branch", toJointId: "rWing" },
+  );
+  for (const pose of bundle.poses) {
+    pose.jointPositions.lWing = { x: 0.3, y: 0.2, z: 0 };
+    pose.jointPositions.rWing = { x: 0.7, y: 0.2, z: 0 };
+  }
+  bundle.anatomy.symmetryPairs = [];
+  assert.equal(validateAnatomyBundle(bundle).valid, true);
+  const unchanged = applyAnatomyOperation(bundle, {
+    type: "add-symmetry-pair",
+    definition: { aJointId: "lWing", bJointId: "rWing" },
+  });
+  assert.equal(unchanged.valid, true);
+  assert.deepEqual(bundle.anatomy.symmetryPairs, []);
+  assert.deepEqual(unchanged.bundle.anatomy.symmetryPairs, [
+    { aJointId: "lWing", bJointId: "rWing" },
+  ]);
+});
