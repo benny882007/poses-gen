@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateAnatomyDefinition } from "../anatomy-model.js";
+import { validateAnatomyDefinition, validateAnatomyBundle } from "../anatomy-model.js";
 
 function validAnatomy() {
   return {
@@ -225,8 +225,6 @@ test("validator enforces closed constraint reference-frame and bend-direction en
 });
 
 
-import { validateAnatomyBundle } from "../anatomy-model.js";
-
 function validBundle() {
   const anatomy = validAnatomy();
   return {
@@ -301,7 +299,7 @@ test("bundle validator rejects malformed, incomplete and duplicate pose records"
 test("bundle validator requires typed profile registries and unique resolvable references", () => {
   const bundle = validBundle();
   bundle.anatomy.joints[0].visualProfileId = "segment-line";
-  bundle.visualProfiles.joints.push({ id: "segment-line" });
+  bundle.visualProfiles.joints.push({ id: "duplicate-joint-profile" }, { id: "joint-marker" });
   const codes = validateAnatomyBundle(bundle).errors.map((error) => error.code);
   assert.ok(codes.includes("DUPLICATE_VISUAL_PROFILE_ID"));
   assert.ok(codes.includes("UNKNOWN_VISUAL_PROFILE"));
