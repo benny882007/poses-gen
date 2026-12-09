@@ -671,8 +671,15 @@ function saveSelectedAnatomyConstraint() {
   }
   const existing = bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === segment.id);
   const type = els.anatomyConstraintType.value;
+  let constraintId = existing?.id ?? `constraint:${segment.id}`;
+  if (!existing) {
+    let suffix = 1;
+    while (bundle.anatomy.constraints.some((item) => item.id === constraintId)) {
+      constraintId = `constraint:${segment.id}:${suffix++}`;
+    }
+  }
   const definition = {
-    id: existing?.id ?? `constraint:${segment.id}`,
+    id: constraintId,
     pivotJointId: segment.fromJointId,
     incomingSegmentId: incoming.id,
     outgoingSegmentId: segment.id,
@@ -692,9 +699,17 @@ function saveSelectedAnatomyConstraint() {
     definition.minAngle = 0;
     definition.maxAngle = 0;
   }
-  const operation = existing
-    ? { type: "update-constraint", definitionId: existing.id, definition: { ...existing, ...definition } }
-    : { type: "add-constraint", definition };
+  if (existing) {
+    const updated = { ...existing, ...definition };
+    if (type === "free") {
+      delete updated.minAngle;
+      delete updated.maxAngle;
+    }
+    const operation = { type: "update-constraint", definitionId: existing.id, definition: updated };
+    applyAnatomyEdit(operation, "Ограничение ветви обновлено.");
+    return;
+  }
+  const operation = { type: "add-constraint", definition };
   applyAnatomyEdit(operation, existing ? "Ограничение ветви обновлено." : "Ограничение ветви добавлено.");
 }
 
@@ -1119,7 +1134,18 @@ function attachListeners() {
     renderAnatomyEditor();
   });
   els.anatomySaveSegment.addEventListener("click", saveSelectedAnatomySegment);
-  els.anatomyConstraintType.addEventListener("change", () => renderAnatomyEditor());
+  els.anatomyConstraintType.addEventListener("change", (event) => {
+    const angular = event.target.value === "hinge";
+    const hasIncoming = Boolean(anatomyBundle()?.anatomy.segments.some((segment) =>
+      segment.toJointId === anatomyBundle()?.anatomy.segments.find((item) => item.id === anatomySelectedSegmentId)?.fromJointId
+    ));
+    els.anatomyConstraintMin.disabled = !angular || !hasIncoming;
+    els.anatomyConstraintMax.disabled = !angular || !hasIncoming;
+    if (event.target.value === "fixed") {
+      els.anatomyConstraintMin.value = "0";
+      els.anatomyConstraintMax.value = "0";
+    }
+  });
   els.anatomySaveConstraint.addEventListener("click", saveSelectedAnatomyConstraint);
   els.anatomyRemoveConstraint.addEventListener("click", removeSelectedAnatomyConstraint);
   els.anatomyAddButton.addEventListener("click", addAnatomyJointFromForm);
