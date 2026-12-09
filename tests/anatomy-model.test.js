@@ -305,6 +305,12 @@ test("bundle validator requires typed profile registries and unique resolvable r
   assert.ok(codes.includes("UNKNOWN_VISUAL_PROFILE"));
 });
 
+test("bundle validator accepts finite coordinates outside the canvas range", () => {
+  const bundle = validBundle();
+  bundle.poses[0].jointPositions.tip = { x: -0.15, y: 1.12, z: -0.4 };
+  assert.deepEqual(validateAnatomyBundle(bundle), { valid: true, errors: [] });
+});
+
 test("bundle validator is pure and does not discard extra pose point metadata", () => {
   const bundle = validBundle();
   const before = JSON.stringify(bundle);
