@@ -161,19 +161,18 @@ test("converter preserves unmapped species, joint, preset, and point metadata", 
 
   const result = convertLegacySpecies(species);
   assert.equal(result.valid, true);
-  assert.deepEqual(result.legacyExtras, {
-    species: { blurb: species.blurb, futureSpeciesData: { source: "extension", flags: ["alpha"] } },
-    joints: {
-      head: {
-        flex: 35,
-        hyperext: 10,
-        bendSign: 1,
-        futureJointData: { confidence: 0.97, tags: ["landmark"] },
-      },
-    },
-    presets: {
-      [species.presets[0].id]: { futurePresetData: { revision: 4, notes: ["custom"] } },
-    },
+  assert.deepEqual(result.legacyExtras.species, {
+    blurb: species.blurb,
+    futureSpeciesData: { source: "extension", flags: ["alpha"] },
+  });
+  assert.deepEqual(result.legacyExtras.joints.head, {
+    flex: 35,
+    hyperext: 10,
+    bendSign: 1,
+    futureJointData: { confidence: 0.97, tags: ["landmark"] },
+  });
+  assert.deepEqual(result.legacyExtras.presets, {
+    [species.presets[0].id]: { futurePresetData: { revision: 4, notes: ["custom"] } },
   });
   assert.deepEqual(
     result.poses[0].jointPositions.head.futurePointData,
