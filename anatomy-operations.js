@@ -271,6 +271,50 @@ function reparentSubtree(bundle, operation) {
 }
 
 
+
+function updateJoint(bundle, operation) {
+  const definition = operation.definition;
+  if (!isRecord(definition) || typeof definition.id !== "string" || !definition.id.trim()) {
+    return failure(bundle, "INVALID_UPDATED_JOINT", "$.operation.definition",
+      "A replacement joint with the existing ID is required.");
+  }
+  const index = bundle.anatomy.joints.findIndex((item) => item.id === operation.jointId);
+  if (index < 0) {
+    return failure(bundle, "UNKNOWN_JOINT", "$.operation.jointId", "Joint does not exist.");
+  }
+  if (definition.id !== operation.jointId) {
+    return failure(bundle, "IMMUTABLE_DEFINITION_ID", "$.operation.definition.id",
+      "Joint IDs are stable and cannot be changed by an update.");
+  }
+  const candidate = cloneValue(bundle);
+  candidate.anatomy.joints[index] = cloneValue(definition);
+  return commit(candidate);
+}
+
+function updateSegment(bundle, operation) {
+  const definition = operation.definition;
+  if (!isRecord(definition) || typeof definition.id !== "string" || !definition.id.trim()) {
+    return failure(bundle, "INVALID_UPDATED_SEGMENT", "$.operation.definition",
+      "A replacement segment with the existing ID is required.");
+  }
+  const index = bundle.anatomy.segments.findIndex((item) => item.id === operation.segmentId);
+  if (index < 0) {
+    return failure(bundle, "UNKNOWN_SEGMENT", "$.operation.segmentId", "Segment does not exist.");
+  }
+  const current = bundle.anatomy.segments[index];
+  if (definition.id !== operation.segmentId) {
+    return failure(bundle, "IMMUTABLE_DEFINITION_ID", "$.operation.definition.id",
+      "Segment IDs are stable and cannot be changed by an update.");
+  }
+  if (definition.fromJointId !== current.fromJointId || definition.toJointId !== current.toJointId) {
+    return failure(bundle, "IMMUTABLE_SEGMENT_TOPOLOGY", "$.operation.definition",
+      "Segment endpoints can only change through reparent-subtree.");
+  }
+  const candidate = cloneValue(bundle);
+  candidate.anatomy.segments[index] = cloneValue(definition);
+  return commit(candidate);
+}
+
 function addDefinition(bundle, operation, collection, label) {
   const definition = operation.definition;
   if (!isRecord(definition) || typeof definition.id !== "string" || !definition.id.trim()) {
@@ -409,6 +453,8 @@ function renameJoint(bundle, operation) {
  * - { type: "add-joint", parentJointId, joint, segment, posePositions, constraint? }
  * - { type: "remove-subtree", jointId }
  * - { type: "reparent-subtree", jointId, newParentJointId, segment, constraint? }
+ * - { type: "update-joint", jointId, definition }
+ * - { type: "update-segment", segmentId, definition }
  * - { type: "rename-joint", jointId, label }
  * - { type: "add|update-constraint", definition }
  * - { type: "remove-constraint", definitionId }
@@ -463,6 +509,12 @@ export function applyAnatomyOperation(bundle, operation) {
       break;
     case "remove-visual-profile":
       result = removeVisualProfile(snapshot, operation);
+      break;
+    case "update-joint":
+      result = updateJoint(snapshot, operation);
+      break;
+    case "update-segment":
+      result = updateSegment(snapshot, operation);
       break;
     case "rename-joint":
       result = renameJoint(snapshot, operation);
