@@ -222,14 +222,19 @@ export function applyAnatomyOperation(bundle, operation) {
   }
 
   const snapshot = cloneValue(bundle);
+  let result;
   switch (operation.type) {
     case "add-joint":
-      return addJoint(snapshot, operation);
+      result = addJoint(snapshot, operation);
+      break;
     case "remove-subtree":
-      return removeSubtree(snapshot, operation);
+      result = removeSubtree(snapshot, operation);
+      break;
     case "rename-joint":
-      return renameJoint(snapshot, operation);
+      result = renameJoint(snapshot, operation);
+      break;
     default:
       return failure(bundle, "UNKNOWN_OPERATION", "$.operation.type", "Unsupported anatomy operation.");
   }
+  return result.valid ? result : { ...result, bundle };
 }
