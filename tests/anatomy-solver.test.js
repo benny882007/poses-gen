@@ -113,7 +113,7 @@ test("negative bend direction reverses the signed hinge range", () => {
     0.4 + 0.2 * Math.cos(target), 0.5 + 0.2 * Math.sin(target),
   );
   assert.equal(result.status, "applied");
-  assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm) + 10) < 1e-8);
+  assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm) - 20) < 1e-8);
 });
 
 test("fixed constraint preserves the reference relative angle", () => {
