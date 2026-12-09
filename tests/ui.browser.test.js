@@ -1186,6 +1186,7 @@ test("anatomy constructor manages ordered polygon surfaces with validation and u
   let bundle = await exportBundle();
   let surface = bundle.anatomy.surfaces.find((item) => item.id === "test-membrane");
   assert.deepEqual(surface.anchorJointIds, ["pelvis", "neck", "head"]);
+  assert.equal(await page.locator("#anatomyPreview [data-surface-id=\"test-membrane\"]").getAttribute("data-anchor-order"), "pelvis|neck|head");
   assert.equal(surface.closed, true);
   assert.equal(validateAnatomyBundle(bundle).valid, true);
 
@@ -1195,12 +1196,14 @@ test("anatomy constructor manages ordered polygon surfaces with validation and u
   bundle = await exportBundle();
   surface = bundle.anatomy.surfaces.find((item) => item.id === "test-membrane");
   assert.deepEqual(surface.anchorJointIds, ["head", "neck", "pelvis"]);
+  assert.equal(await page.locator("#anatomyPreview [data-surface-id=\"test-membrane\"]").getAttribute("data-anchor-order"), "head|neck|pelvis");
   assert.equal(surface.closed, false);
 
   await page.locator("#anatomyUndo").click();
   bundle = await exportBundle();
   surface = bundle.anatomy.surfaces.find((item) => item.id === "test-membrane");
   assert.deepEqual(surface.anchorJointIds, ["pelvis", "neck", "head"]);
+  assert.equal(await page.locator("#anatomyPreview [data-surface-id=\"test-membrane\"]").getAttribute("data-anchor-order"), "pelvis|neck|head");
   assert.equal(surface.closed, true);
 
   await page.locator("#anatomyRedo").click();
@@ -1302,6 +1305,38 @@ test("anatomy constructor manages only explicit symmetry pairs and rejects overl
     { aJointId: "lHip", bJointId: "rHip" },
   ]);
   assert.equal(validateAnatomyBundle(bundle).valid, true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+
+test("anatomy reference preview renders all joints, segments, and ordered dragon surfaces", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyPreview").evaluate((svg) => svg.closest("details").setAttribute("open", ""));
+  assert.equal(await page.locator("#anatomyPreview [data-joint-id]").count(), 16);
+  assert.equal(await page.locator("#anatomyPreview [data-segment-id]").count(), 15);
+  assert.match(await page.locator("#anatomyPreviewInfo").innerText(), /XY-проекция/);
+
+  const dragon = SPECIES.find((item) => item.id === "dragon");
+  const converted = convertLegacySpecies(dragon);
+  const dragonBundle = {
+    anatomy: converted.anatomy,
+    poses: converted.poses,
+    visualProfiles: converted.visualProfiles,
+  };
+  await page.locator("#anatomyImportFile").setInputFiles({
+    name: "dragon-anatomy.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(dragonBundle)),
+  });
+  await page.waitForFunction(() => document.querySelector("#anatomyStatus")?.textContent.includes("Загружена анатомия"));
+  assert.equal(await page.locator("#anatomyPreview [data-joint-id]").count(), 30);
+  assert.equal(await page.locator("#anatomyPreview [data-segment-id]").count(), 29);
+  assert.equal(await page.locator("#anatomyPreview polygon[data-surface-id]").count(), 2);
+  assert.equal(await page.locator("#anatomyPreview polygon[data-surface-id='wingR']").getAttribute("data-anchor-order"), "chest|rWing|rWingMid|rWingTip");
+  assert.equal(await page.locator("#anatomyPreview polygon[data-surface-id='wingL']").getAttribute("data-anchor-order"), "chest|lWing|lWingMid|lWingTip");
   assert.deepEqual(errors, []);
   await page.close();
 });
