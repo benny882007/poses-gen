@@ -508,6 +508,7 @@ test("sequential branch edits match legacy after multiple committed 3D rotations
     const restAngles = poseRestAngles(legacySpecies, rotatedPoints);
     const lengths = restLengths(legacySpecies, rotatedPoints);
     const childrenByPivot = new Map();
+    let speciesOperations = 0;
 
     for (const joint of legacySpecies.joints) {
       if (!joint.parent) continue;
@@ -564,8 +565,9 @@ test("sequential branch edits match legacy after multiple committed 3D rotations
           legacySpecies.id + "/" + joint.id + "/" + definition.id + " z");
       }
       compared += 1;
+      speciesOperations += 1;
     }
-    if (compared > 0) speciesCompared += 1;
+    if (speciesOperations > 0) speciesCompared += 1;
   }
 
   assert.ok(speciesCompared >= 6,
