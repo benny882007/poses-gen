@@ -326,3 +326,178 @@ test("unknown operations and invalid input bundles are rejected without mutation
   assert.equal(rejected.valid, false);
   assert.equal(rejected.bundle, invalid);
 });
+
+
+test("constraint operations add, update, and archive definitions transactionally", () => {
+  const bundle = makeBundle();
+  bundle.anatomy.joints.push({ id: "leaf", label: "Leaf" });
+  bundle.anatomy.segments.push({ id: "tip-leaf", fromJointId: "tip", toJointId: "leaf" });
+  for (const pose of bundle.poses) {
+    pose.jointPositions.leaf = { x: 0.3, y: 0.2, z: 0 };
+  }
+
+  const added = applyAnatomyOperation(bundle, {
+    type: "add-constraint",
+    definition: {
+      id: "leaf-hinge",
+      pivotJointId: "tip",
+      incomingSegmentId: "pivot-tip",
+      outgoingSegmentId: "tip-leaf",
+      type: "hinge",
+      minAngle: -25,
+      maxAngle: 55,
+    },
+  });
+  assert.equal(added.valid, true);
+  assert.equal(added.bundle.anatomy.constraints.length, 3);
+  assert.equal(bundle.anatomy.constraints.length, 2);
+
+  const updated = applyAnatomyOperation(added.bundle, {
+    type: "update-constraint",
+    definitionId: "leaf-hinge",
+    definition: {
+      id: "leaf-hinge",
+      pivotJointId: "tip",
+      incomingSegmentId: "pivot-tip",
+      outgoingSegmentId: "tip-leaf",
+      type: "hinge",
+      minAngle: -40,
+      maxAngle: 70,
+      extension: { source: "editor" },
+    },
+  });
+  assert.equal(updated.valid, true);
+  assert.equal(updated.bundle.anatomy.constraints.find((item) => item.id === "leaf-hinge").minAngle, -40);
+  assert.deepEqual(updated.bundle.anatomy.constraints.find((item) => item.id === "leaf-hinge").extension,
+    { source: "editor" });
+
+  const removed = applyAnatomyOperation(updated.bundle, {
+    type: "remove-constraint",
+    definitionId: "leaf-hinge",
+  });
+  assert.equal(removed.valid, true);
+  assert.equal(removed.bundle.anatomy.constraints.length, 2);
+  assert.equal(removed.removed.constraints[0].id, "leaf-hinge");
+  assert.equal(validateAnatomyBundle(removed.bundle).valid, true);
+});
+
+test("constraint operations reject invalid references, duplicate IDs, and ID changes", () => {
+  const bundle = makeBundle();
+  const invalid = applyAnatomyOperation(bundle, {
+    type: "add-constraint",
+    definition: {
+      id: "bad-hinge",
+      pivotJointId: "missing",
+      incomingSegmentId: "root-pivot",
+      outgoingSegmentId: "pivot-tip",
+      type: "hinge",
+      minAngle: -10,
+      maxAngle: 10,
+    },
+  });
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.bundle, bundle);
+  assert.ok(invalid.errors.length > 0);
+
+  const duplicate = applyAnatomyOperation(bundle, {
+    type: "add-constraint",
+    definition: { ...bundle.anatomy.constraints[0] },
+  });
+  assert.equal(duplicate.valid, false);
+  assert.equal(duplicate.bundle, bundle);
+
+  const changedId = applyAnatomyOperation(bundle, {
+    type: "update-constraint",
+    definitionId: "tip-hinge",
+    definition: { ...bundle.anatomy.constraints[0], id: "renamed-hinge" },
+  });
+  assert.equal(changedId.valid, false);
+  assert.equal(changedId.bundle, bundle);
+  assert.ok(changedId.errors.some((error) => error.code === "IMMUTABLE_DEFINITION_ID"));
+});
+
+test("surface operations add, update, and archive ordered polygon definitions", () => {
+  const bundle = makeBundle();
+  const added = applyAnatomyOperation(bundle, {
+    type: "add-surface",
+    definition: {
+      id: "second-membrane",
+      type: "polygon",
+      anchorJointIds: ["pivot", "tip", "branch"],
+      closed: false,
+      visualProfileId: "future-profile",
+    },
+  });
+  // The profile reference is deliberately unresolved, so this transaction must roll back.
+  assert.equal(added.valid, false);
+  assert.equal(added.bundle, bundle);
+
+  const validAdd = applyAnatomyOperation(bundle, {
+    type: "add-surface",
+    definition: {
+      id: "second-membrane",
+      type: "polygon",
+      anchorJointIds: ["pivot", "tip", "branch"],
+      closed: false,
+      customSurfaceData: { retained: true },
+    },
+  });
+  assert.equal(validAdd.valid, true);
+  assert.deepEqual(validAdd.bundle.anatomy.surfaces[1].anchorJointIds, ["pivot", "tip", "branch"]);
+
+  const updated = applyAnatomyOperation(validAdd.bundle, {
+    type: "update-surface",
+    definitionId: "second-membrane",
+    definition: {
+      id: "second-membrane",
+      type: "polygon",
+      anchorJointIds: ["root", "pivot", "tip"],
+      closed: true,
+      customSurfaceData: { retained: true, edited: true },
+    },
+  });
+  assert.equal(updated.valid, true);
+  assert.deepEqual(updated.bundle.anatomy.surfaces[1].anchorJointIds, ["root", "pivot", "tip"]);
+  assert.equal(updated.bundle.anatomy.surfaces[1].closed, true);
+
+  const removed = applyAnatomyOperation(updated.bundle, {
+    type: "remove-surface",
+    definitionId: "second-membrane",
+  });
+  assert.equal(removed.valid, true);
+  assert.equal(removed.bundle.anatomy.surfaces.length, 1);
+  assert.equal(removed.removed.surfaces[0].id, "second-membrane");
+  assert.equal(removed.removed.surfaces[0].customSurfaceData.retained, true);
+  assert.equal(validateAnatomyBundle(removed.bundle).valid, true);
+});
+
+test("surface operations reject invalid anchors, duplicate IDs, and ID changes", () => {
+  const bundle = makeBundle();
+  const invalid = applyAnatomyOperation(bundle, {
+    type: "add-surface",
+    definition: {
+      id: "invalid-surface",
+      type: "polygon",
+      anchorJointIds: ["root", "tip", "missing"],
+      closed: true,
+    },
+  });
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.bundle, bundle);
+
+  const duplicate = applyAnatomyOperation(bundle, {
+    type: "add-surface",
+    definition: { ...bundle.anatomy.surfaces[0] },
+  });
+  assert.equal(duplicate.valid, false);
+  assert.equal(duplicate.bundle, bundle);
+
+  const changedId = applyAnatomyOperation(bundle, {
+    type: "update-surface",
+    definitionId: "membrane",
+    definition: { ...bundle.anatomy.surfaces[0], id: "renamed-surface" },
+  });
+  assert.equal(changedId.valid, false);
+  assert.equal(changedId.bundle, bundle);
+  assert.ok(changedId.errors.some((error) => error.code === "IMMUTABLE_DEFINITION_ID"));
+});
