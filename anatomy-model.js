@@ -363,6 +363,7 @@ export function validateAnatomyBundle(bundle) {
   }
   const poses = Array.isArray(bundle.poses) ? bundle.poses : [];
   const poseById = new Map();
+  const knownJointIds = new Set(anatomy.joints.map((joint) => joint.id));
   for (let index = 0; index < poses.length; index += 1) {
     const pose = poses[index];
     const path = "$.poses[" + index + "]";
@@ -396,7 +397,7 @@ export function validateAnatomyBundle(bundle) {
       }
     }
     for (const [jointId, point] of Object.entries(pose.jointPositions)) {
-      if (anatomy.joints.some((joint) => joint.id === jointId)) continue;
+      if (knownJointIds.has(jointId)) continue;
       if (!isRecord(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
           (point.z !== undefined && !Number.isFinite(point.z))) {
         add("INVALID_EXTRA_POSE_POINT", path + ".jointPositions." + jointId,
