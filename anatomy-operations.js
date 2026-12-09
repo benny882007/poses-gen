@@ -335,6 +335,7 @@ function renameJoint(bundle, operation) {
  * Supported operations:
  * - { type: "add-joint", parentJointId, joint, segment, posePositions, constraint? }
  * - { type: "remove-subtree", jointId }
+ * - { type: "reparent-subtree", jointId, newParentJointId, segment, constraint? }
  * - { type: "rename-joint", jointId, label }
  * - { type: "add|update-constraint", definition }
  * - { type: "remove-constraint", definitionId }
