@@ -191,6 +191,85 @@ function removeSubtree(bundle, operation) {
   });
 }
 
+function reparentSubtree(bundle, operation) {
+  const targetId = operation.jointId;
+  const newParentId = operation.newParentJointId;
+  const target = bundle.anatomy.joints.find((joint) => joint.id === targetId);
+  const newParent = bundle.anatomy.joints.find((joint) => joint.id === newParentId);
+  if (!target) {
+    return failure(bundle, "UNKNOWN_JOINT", "$.operation.jointId", "Joint does not exist.");
+  }
+  if (!newParent) {
+    return failure(bundle, "UNKNOWN_PARENT_JOINT", "$.operation.newParentJointId", "New parent joint does not exist.");
+  }
+  const oldSegment = bundle.anatomy.segments.find((segment) => segment.toJointId === targetId);
+  if (!oldSegment) {
+    return failure(bundle, "CANNOT_REPARENT_ROOT", "$.operation.jointId", "The root joint cannot be reparented.");
+  }
+  if (oldSegment.fromJointId === newParentId) {
+    return failure(bundle, "UNCHANGED_PARENT", "$.operation.newParentJointId", "Joint already has this parent.");
+  }
+  if (!isRecord(operation.segment) || typeof operation.segment.id !== "string" ||
+      !operation.segment.id.trim()) {
+    return failure(bundle, "INVALID_NEW_SEGMENT", "$.operation.segment", "A replacement segment with a non-empty ID is required.");
+  }
+  if (bundle.anatomy.segments.some((segment) => segment.id === operation.segment.id)) {
+    return failure(bundle, "DUPLICATE_SEGMENT_ID", "$.operation.segment.id", "Segment ID already exists.");
+  }
+
+  const children = new Map(bundle.anatomy.joints.map((joint) => [joint.id, []]));
+  for (const segment of bundle.anatomy.segments) {
+    children.get(segment.fromJointId)?.push(segment.toJointId);
+  }
+  const subtree = new Set();
+  const stack = [targetId];
+  while (stack.length > 0) {
+    const id = stack.pop();
+    if (subtree.has(id)) continue;
+    subtree.add(id);
+    for (const childId of children.get(id) ?? []) stack.push(childId);
+  }
+  if (subtree.has(newParentId)) {
+    return failure(bundle, "REPARENT_CYCLE", "$.operation.newParentJointId",
+      "A joint cannot be moved under itself or one of its descendants.");
+  }
+
+  const removedConstraints = bundle.anatomy.constraints.filter((constraint) =>
+    constraint.outgoingSegmentId === oldSegment.id,
+  );
+  const updatedConstraintsBefore = bundle.anatomy.constraints.filter((constraint) =>
+    constraint.incomingSegmentId === oldSegment.id,
+  );
+  if (operation.constraint !== undefined && !isRecord(operation.constraint)) {
+    return failure(bundle, "INVALID_NEW_CONSTRAINT", "$.operation.constraint", "Constraint must be an object.");
+  }
+
+  const candidate = cloneValue(bundle);
+  candidate.anatomy.segments = candidate.anatomy.segments.filter((segment) => segment.id !== oldSegment.id);
+  candidate.anatomy.segments.push({
+    ...cloneValue(operation.segment),
+    fromJointId: newParentId,
+    toJointId: targetId,
+  });
+  for (const constraint of candidate.anatomy.constraints) {
+    if (constraint.incomingSegmentId === oldSegment.id) {
+      constraint.incomingSegmentId = operation.segment.id;
+    }
+  }
+  candidate.anatomy.constraints = candidate.anatomy.constraints.filter((constraint) =>
+    constraint.outgoingSegmentId !== oldSegment.id,
+  );
+  if (operation.constraint !== undefined) {
+    candidate.anatomy.constraints.push(cloneValue(operation.constraint));
+  }
+
+  return commit(candidate, {
+    segments: [cloneValue(oldSegment)],
+    constraints: cloneValue(removedConstraints),
+    updatedConstraintsBefore: cloneValue(updatedConstraintsBefore),
+  });
+}
+
 function renameJoint(bundle, operation) {
   if (typeof operation.label !== "string" || !operation.label.trim()) {
     return failure(bundle, "INVALID_JOINT_LABEL", "$.operation.label", "Joint label must be a non-empty string.");
@@ -229,6 +308,9 @@ export function applyAnatomyOperation(bundle, operation) {
       break;
     case "remove-subtree":
       result = removeSubtree(snapshot, operation);
+      break;
+    case "reparent-subtree":
+      result = reparentSubtree(snapshot, operation);
       break;
     case "rename-joint":
       result = renameJoint(snapshot, operation);
