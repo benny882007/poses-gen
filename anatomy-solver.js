@@ -271,6 +271,14 @@ export function tryDragAnatomyJoint(
   }
   const translateX = Math.max(minDx, Math.min(maxDx, dx));
   const translateY = Math.max(minDy, Math.min(maxDy, dy));
+  // A non-root drag must preserve the incoming segment's 3D length. If the
+  // subtree bounds would clip its translation, reject instead of shortening
+  // the segment. Root translation may be clamped because no external segment
+  // connects the moved subtree to an unmoved pivot.
+  if (incomingSegment &&
+      (Math.abs(translateX - dx) > epsilon || Math.abs(translateY - dy) > epsilon)) {
+    return rejected("subtree-out-of-bounds", "joint subtree cannot fit at the requested segment position without changing its length", undefined, warnings);
+  }
   if (Math.abs(translateX) <= Number.EPSILON && Math.abs(translateY) <= Number.EPSILON) {
     return unchanged(warnings);
   }
