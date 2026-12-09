@@ -10,9 +10,9 @@ PORT = int(os.environ.get("POSE_STUDIO_PORT", "8080"))
 DIR = Path(__file__).parent.resolve()
 
 
-# The local editor needs only these five files. In particular, do not expose
-# repository metadata, development files, tests, or local configuration.
-ALLOWED_FILES = {"index.html", "model-data.js", "model-lib.js", "anatomy-model.js", "anatomy-solver.js", "legacy-anatomy-converter.js", "history.js", "ui.js"}
+# Serve only the browser editor and its runtime modules. In particular, do not
+# expose repository metadata, development files, tests, or local configuration.
+ALLOWED_FILES = {"index.html", "model-data.js", "model-lib.js", "anatomy-model.js", "anatomy-solver.js", "legacy-anatomy-converter.js", "anatomy-operations.js", "history.js", "ui.js"}
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(DIR), **kwargs)
