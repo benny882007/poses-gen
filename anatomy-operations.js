@@ -1,0 +1,235 @@
+import { validateAnatomyBundle } from "./anatomy-model.js";
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function cloneValue(value, seen = new WeakMap()) {
+  if (value === null || typeof value !== "object") return value;
+  if (seen.has(value)) return seen.get(value);
+  const copy = Array.isArray(value) ? [] : {};
+  seen.set(value, copy);
+  for (const [key, nested] of Object.entries(value)) {
+    Object.defineProperty(copy, key, {
+      value: cloneValue(nested, seen),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  }
+  return copy;
+}
+
+function failure(bundle, code, path, message) {
+  return {
+    valid: false,
+    bundle,
+    removed: null,
+    errors: [{ code, path, message }],
+  };
+}
+
+function validationFailure(bundle, errors) {
+  return { valid: false, bundle, removed: null, errors };
+}
+
+function commit(candidate, removed = null) {
+  const result = validateAnatomyBundle(candidate);
+  if (!result.valid) return validationFailure(null, result.errors);
+  return { valid: true, bundle: candidate, removed, errors: [] };
+}
+
+function addJoint(bundle, operation) {
+  if (!isRecord(operation.joint) || typeof operation.joint.id !== "string" ||
+      !operation.joint.id.trim()) {
+    return failure(bundle, "INVALID_NEW_JOINT", "$.operation.joint", "A new joint with a non-empty ID is required.");
+  }
+  if (bundle.anatomy.joints.some((joint) => joint.id === operation.joint.id)) {
+    return failure(bundle, "DUPLICATE_JOINT_ID", "$.operation.joint.id", "Joint ID already exists.");
+  }
+  if (!bundle.anatomy.joints.some((joint) => joint.id === operation.parentJointId)) {
+    return failure(bundle, "UNKNOWN_PARENT_JOINT", "$.operation.parentJointId", "Parent joint does not exist.");
+  }
+  if (!isRecord(operation.segment) || typeof operation.segment.id !== "string" ||
+      !operation.segment.id.trim()) {
+    return failure(bundle, "INVALID_NEW_SEGMENT", "$.operation.segment", "A new segment with a non-empty ID is required.");
+  }
+  if (bundle.anatomy.segments.some((segment) => segment.id === operation.segment.id)) {
+    return failure(bundle, "DUPLICATE_SEGMENT_ID", "$.operation.segment.id", "Segment ID already exists.");
+  }
+  if (!isRecord(operation.posePositions)) {
+    return failure(bundle, "MISSING_POSE_POSITIONS", "$.operation.posePositions", "A position for every existing pose is required.");
+  }
+
+  const poseIds = new Set(bundle.poses.map((pose) => pose.id));
+  for (const pose of bundle.poses) {
+    const point = operation.posePositions[pose.id];
+    if (!isRecord(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+        (point.z !== undefined && !Number.isFinite(point.z))) {
+      return failure(bundle, "INVALID_NEW_JOINT_POSITION", "$.operation.posePositions." + pose.id,
+        "Every pose requires finite x/y and optional finite z for the new joint.");
+    }
+  }
+  for (const poseId of Object.keys(operation.posePositions)) {
+    if (!poseIds.has(poseId)) {
+      return failure(bundle, "UNKNOWN_POSE_POSITION", "$.operation.posePositions." + poseId,
+        "Position references a pose outside this bundle.");
+    }
+  }
+
+  const candidate = cloneValue(bundle);
+  candidate.anatomy.joints.push(cloneValue(operation.joint));
+  candidate.anatomy.segments.push({
+    ...cloneValue(operation.segment),
+    fromJointId: operation.parentJointId,
+    toJointId: operation.joint.id,
+  });
+  for (const pose of candidate.poses) {
+    Object.defineProperty(pose.jointPositions, operation.joint.id, {
+      value: cloneValue(operation.posePositions[pose.id]),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  }
+  if (operation.constraint !== undefined) {
+    if (!isRecord(operation.constraint)) {
+      return failure(bundle, "INVALID_NEW_CONSTRAINT", "$.operation.constraint", "Constraint must be an object.");
+    }
+    candidate.anatomy.constraints.push(cloneValue(operation.constraint));
+  }
+  return commit(candidate);
+}
+
+function removeSubtree(bundle, operation) {
+  const targetId = operation.jointId;
+  const joints = bundle.anatomy.joints;
+  const target = joints.find((joint) => joint.id === targetId);
+  if (!target) {
+    return failure(bundle, "UNKNOWN_JOINT", "$.operation.jointId", "Joint does not exist.");
+  }
+  const hasIncoming = bundle.anatomy.segments.some((segment) => segment.toJointId === targetId);
+  if (!hasIncoming) {
+    return failure(bundle, "CANNOT_REMOVE_ROOT", "$.operation.jointId", "The root joint cannot be removed.");
+  }
+
+  const children = new Map(joints.map((joint) => [joint.id, []]));
+  for (const segment of bundle.anatomy.segments) {
+    children.get(segment.fromJointId)?.push(segment.toJointId);
+  }
+  const removedJointIds = new Set();
+  const stack = [targetId];
+  while (stack.length > 0) {
+    const id = stack.pop();
+    if (removedJointIds.has(id)) continue;
+    removedJointIds.add(id);
+    for (const childId of children.get(id) ?? []) stack.push(childId);
+  }
+  const removedSegmentIds = new Set(
+    bundle.anatomy.segments
+      .filter((segment) => removedJointIds.has(segment.fromJointId) || removedJointIds.has(segment.toJointId))
+      .map((segment) => segment.id),
+  );
+  const removedSurfaces = bundle.anatomy.surfaces.filter((surface) =>
+    surface.anchorJointIds.some((id) => removedJointIds.has(id)),
+  );
+  const removedSymmetryPairs = bundle.anatomy.symmetryPairs.filter((pair) =>
+    removedJointIds.has(pair.aJointId) || removedJointIds.has(pair.bJointId),
+  );
+  const removedConstraints = bundle.anatomy.constraints.filter((constraint) =>
+    removedJointIds.has(constraint.pivotJointId) ||
+    removedSegmentIds.has(constraint.incomingSegmentId) ||
+    removedSegmentIds.has(constraint.outgoingSegmentId),
+  );
+  const removedPosePoints = {};
+  for (const pose of bundle.poses) {
+    const points = {};
+    for (const id of removedJointIds) {
+      if (Object.hasOwn(pose.jointPositions, id)) {
+        Object.defineProperty(points, id, {
+          value: cloneValue(pose.jointPositions[id]),
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      }
+    }
+    if (Object.keys(points).length > 0) {
+      Object.defineProperty(removedPosePoints, pose.id, {
+        value: points,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+
+  const candidate = cloneValue(bundle);
+  candidate.anatomy.joints = candidate.anatomy.joints.filter((joint) => !removedJointIds.has(joint.id));
+  candidate.anatomy.segments = candidate.anatomy.segments.filter((segment) => !removedSegmentIds.has(segment.id));
+  candidate.anatomy.constraints = candidate.anatomy.constraints.filter((constraint) =>
+    !removedConstraints.some((removed) => removed.id === constraint.id),
+  );
+  candidate.anatomy.surfaces = candidate.anatomy.surfaces.filter((surface) =>
+    !removedSurfaces.some((removed) => removed.id === surface.id),
+  );
+  candidate.anatomy.symmetryPairs = candidate.anatomy.symmetryPairs.filter((pair) =>
+    !removedSymmetryPairs.some((removed) =>
+      removed.aJointId === pair.aJointId && removed.bJointId === pair.bJointId),
+  );
+  for (const pose of candidate.poses) {
+    for (const id of removedJointIds) delete pose.jointPositions[id];
+  }
+
+  return commit(candidate, {
+    joints: cloneValue(joints.filter((joint) => removedJointIds.has(joint.id))),
+    segments: cloneValue(bundle.anatomy.segments.filter((segment) => removedSegmentIds.has(segment.id))),
+    constraints: cloneValue(removedConstraints),
+    surfaces: cloneValue(removedSurfaces),
+    symmetryPairs: cloneValue(removedSymmetryPairs),
+    posePoints: removedPosePoints,
+  });
+}
+
+function renameJoint(bundle, operation) {
+  if (typeof operation.label !== "string" || !operation.label.trim()) {
+    return failure(bundle, "INVALID_JOINT_LABEL", "$.operation.label", "Joint label must be a non-empty string.");
+  }
+  if (!bundle.anatomy.joints.some((joint) => joint.id === operation.jointId)) {
+    return failure(bundle, "UNKNOWN_JOINT", "$.operation.jointId", "Joint does not exist.");
+  }
+  const candidate = cloneValue(bundle);
+  const joint = candidate.anatomy.joints.find((item) => item.id === operation.jointId);
+  joint.label = operation.label;
+  return commit(candidate);
+}
+
+/**
+ * Apply one anatomy-edit operation transactionally.
+ * The input bundle is never mutated. Invalid operations return the original
+ * bundle and structured errors; successful operations return a validated copy.
+ *
+ * Supported operations:
+ * - { type: "add-joint", parentJointId, joint, segment, posePositions, constraint? }
+ * - { type: "remove-subtree", jointId }
+ * - { type: "rename-joint", jointId, label }
+ */
+export function applyAnatomyOperation(bundle, operation) {
+  const initialValidation = validateAnatomyBundle(bundle);
+  if (!initialValidation.valid) return validationFailure(bundle, initialValidation.errors);
+  if (!isRecord(operation) || typeof operation.type !== "string") {
+    return failure(bundle, "INVALID_OPERATION", "$.operation", "Operation type is required.");
+  }
+
+  const snapshot = cloneValue(bundle);
+  switch (operation.type) {
+    case "add-joint":
+      return addJoint(snapshot, operation);
+    case "remove-subtree":
+      return removeSubtree(snapshot, operation);
+    case "rename-joint":
+      return renameJoint(snapshot, operation);
+    default:
+      return failure(bundle, "UNKNOWN_OPERATION", "$.operation.type", "Unsupported anatomy operation.");
+  }
+}
