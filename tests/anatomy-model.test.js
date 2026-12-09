@@ -256,6 +256,31 @@ test("schema v1 validator rejects unsupported future schema versions", () => {
   assert.ok(result.errors.some((error) => error.code === "UNSUPPORTED_SCHEMA_VERSION"));
 });
 
+test("free and fixed constraints accept only ranges implemented by the solver", () => {
+  const anatomy = validAnatomy();
+  const free = anatomy.constraints[0];
+  free.type = "free";
+  delete free.minAngle;
+  delete free.maxAngle;
+  assert.equal(validateAnatomyDefinition(anatomy).valid, true);
+
+  free.minAngle = -10;
+  free.maxAngle = 10;
+  assert.ok(validateAnatomyDefinition(anatomy).errors.some(
+    (error) => error.code === "INVALID_CONSTRAINT_RANGE",
+  ));
+
+  const fixed = anatomy.constraints[1];
+  fixed.type = "fixed";
+  fixed.minAngle = 0;
+  fixed.maxAngle = 0;
+  assert.equal(validateAnatomyDefinition(anatomy).valid, true);
+  fixed.minAngle = -1;
+  assert.ok(validateAnatomyDefinition(anatomy).errors.some(
+    (error) => error.code === "INVALID_CONSTRAINT_RANGE",
+  ));
+});
+
 test("validator rejects multiple constraints controlling one outgoing segment", () => {
   const anatomy = validAnatomy();
   anatomy.constraints.push({
