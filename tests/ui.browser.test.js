@@ -732,3 +732,79 @@ test("a new edit after undo clears the redo branch in the UI", async () => {
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("anatomy constructor edits a joint and keeps its own undo and redo history", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  const joints = page.locator("#anatomyJointSelect");
+  assert.ok(await joints.locator("option").count() > 10);
+  await joints.selectOption("head");
+  await page.locator("#anatomyJointLabel").fill("Test head label");
+  await page.locator("#anatomyJointRole").fill("cranial");
+  await page.locator("#anatomyJointSide").selectOption("center");
+  await page.locator("#anatomySaveJoint").click();
+
+  assert.equal(await joints.locator("option:checked").textContent().then((text) => text.includes("Test head label")), true);
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+  await page.locator("#anatomyUndo").click();
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Голова");
+  assert.equal(await page.locator("#anatomyRedo").isEnabled(), true);
+  await page.locator("#anatomyRedo").click();
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Test head label");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("anatomy constructor adds an explicitly positioned joint to every preset and can undo deletion", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  await page.locator("#anatomyAddId").fill("testAppendage");
+  await page.locator("#anatomyAddLabel").fill("Test appendage");
+  await page.locator("#anatomyAddParent").selectOption("head");
+  await page.locator("#anatomyAddX").fill("0.61");
+  await page.locator("#anatomyAddY").fill("0.22");
+  await page.locator("#anatomyAddZ").fill("0.07");
+  await page.locator("#anatomyAddButton").click();
+
+  const option = page.locator("#anatomyJointSelect option").filter({ hasText: "testAppendage" });
+  assert.equal(await option.count(), 1);
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Test appendage");
+  assert.equal(await page.locator("#anatomyRemoveJoint").isEnabled(), true);
+
+  const dialogPromise = page.waitForEvent("dialog");
+  await page.locator("#anatomyRemoveJoint").click();
+  const dialog = await dialogPromise;
+  await dialog.accept();
+  assert.equal(await page.locator("#anatomyJointSelect option").filter({ hasText: "testAppendage" }).count(), 0);
+
+  await page.locator("#anatomyUndo").click();
+  assert.equal(await page.locator("#anatomyJointSelect option").filter({ hasText: "testAppendage" }).count(), 1);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("anatomy constructor workspace resets when species changes", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+  await page.locator("#anatomyAddId").fill("humanOnlyExtra");
+  await page.locator("#anatomyAddLabel").fill("Human only");
+  await page.locator("#anatomyAddParent").selectOption("head");
+  await page.locator("#anatomyAddX").fill("0.6");
+  await page.locator("#anatomyAddY").fill("0.2");
+  await page.locator("#anatomyAddZ").fill("0");
+  await page.locator("#anatomyAddButton").click();
+  assert.equal(await page.locator("#anatomyJointSelect option").filter({ hasText: "humanOnlyExtra" }).count(), 1);
+
+  const dragon = SPECIES.find((item) => item.id === "dragon");
+  await page.locator("#speciesBtns button").filter({ hasText: dragon.label }).click();
+  assert.equal(await page.locator("#anatomyJointSelect option").filter({ hasText: "humanOnlyExtra" }).count(), 0);
+  assert.ok(await page.locator("#anatomyJointSelect option").count() > 20);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
