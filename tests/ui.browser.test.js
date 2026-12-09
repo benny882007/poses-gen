@@ -781,10 +781,9 @@ test("anatomy constructor adds an explicitly positioned joint to every preset an
   assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Test appendage");
   assert.equal(await page.locator("#anatomyRemoveJoint").isEnabled(), true);
 
-  const dialogPromise = page.waitForEvent("dialog");
   await page.locator("#anatomyRemoveJoint").click();
-  const dialog = await dialogPromise;
-  await dialog.accept();
+  assert.equal(await page.locator("#anatomyRemoveJoint").innerText(), "Подтвердить удаление");
+  await page.locator("#anatomyRemoveJoint").click();
   assert.equal(await page.locator("#anatomyJointSelect option").filter({ hasText: "testAppendage" }).count(), 0);
 
   await page.locator("#anatomyUndo").click();
