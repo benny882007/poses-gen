@@ -67,6 +67,14 @@ const els = {
   anatomyConstraintMax: document.getElementById("anatomyConstraintMax"),
   anatomySaveConstraint: document.getElementById("anatomySaveConstraint"),
   anatomyRemoveConstraint: document.getElementById("anatomyRemoveConstraint"),
+  anatomyReparentContext: document.getElementById("anatomyReparentContext"),
+  anatomyReparentParent: document.getElementById("anatomyReparentParent"),
+  anatomyReparentSegmentId: document.getElementById("anatomyReparentSegmentId"),
+  anatomyReparentSegmentRole: document.getElementById("anatomyReparentSegmentRole"),
+  anatomyReparentAddConstraint: document.getElementById("anatomyReparentAddConstraint"),
+  anatomyReparentMin: document.getElementById("anatomyReparentMin"),
+  anatomyReparentMax: document.getElementById("anatomyReparentMax"),
+  anatomyReparentButton: document.getElementById("anatomyReparentButton"),
   anatomyUndo: document.getElementById("anatomyUndo"),
   anatomyRedo: document.getElementById("anatomyRedo"),
   anatomyAddId: document.getElementById("anatomyAddId"),
@@ -538,7 +546,45 @@ function renderAnatomyEditor() {
   els.anatomyJointRole.value = selected?.role ?? "";
   els.anatomyJointSide.value = selected?.side ?? "center";
   els.anatomySaveJoint.disabled = !selected;
-  els.anatomyRemoveJoint.disabled = !selected || !anatomyJointParent(bundle, selected.id);
+  const oldParentId = selected ? anatomyJointParent(bundle, selected.id) : null;
+  const subtree = new Set();
+  if (selected) {
+    const children = new Map(joints.map((joint) => [joint.id, []]));
+    for (const segment of bundle.anatomy.segments) children.get(segment.fromJointId)?.push(segment.toJointId);
+    const stack = [selected.id];
+    while (stack.length) {
+      const current = stack.pop();
+      if (subtree.has(current)) continue;
+      subtree.add(current);
+      stack.push(...(children.get(current) ?? []));
+    }
+  }
+  els.anatomyReparentParent.replaceChildren();
+  for (const joint of joints) {
+    const option = document.createElement("option");
+    option.value = joint.id;
+    option.textContent = `${joint.label} · ${joint.id}`;
+    option.disabled = subtree.has(joint.id) || joint.id === oldParentId;
+    els.anatomyReparentParent.appendChild(option);
+  }
+  const eligibleParents = [...els.anatomyReparentParent.options].filter((option) => !option.disabled);
+  if (eligibleParents.length && !eligibleParents.some((option) => option.value === els.anatomyReparentParent.value)) {
+    els.anatomyReparentParent.value = eligibleParents[0].value;
+  }
+  els.anatomyReparentContext.textContent = selected
+    ? oldParentId
+      ? `Переносится «${selected.label}» и всё поддерево; старый родитель: ${oldParentId}. Координаты во всех позах останутся прежними.`
+      : "Корневой сустав переносить нельзя."
+    : "Нет выбранного сустава.";
+  els.anatomyReparentParent.disabled = !oldParentId || eligibleParents.length === 0;
+  els.anatomyReparentSegmentId.disabled = !oldParentId;
+  els.anatomyReparentSegmentRole.disabled = !oldParentId;
+  els.anatomyReparentAddConstraint.disabled = !oldParentId;
+  const addConstraint = els.anatomyReparentAddConstraint.checked && Boolean(oldParentId);
+  els.anatomyReparentMin.disabled = !addConstraint;
+  els.anatomyReparentMax.disabled = !addConstraint;
+  els.anatomyReparentButton.disabled = !oldParentId || eligibleParents.length === 0;
+  els.anatomyRemoveJoint.disabled = !selected || !oldParentId;
   els.anatomyRemoveJoint.textContent = pendingAnatomyRemovalId === selected?.id
     ? "Подтвердить удаление"
     : "Удалить поддерево";
@@ -633,6 +679,62 @@ function saveSelectedAnatomyJoint() {
     { type: "update-joint", jointId: current.id, definition },
     "Параметры сустава обновлены.",
   );
+}
+
+function reparentSelectedAnatomySubtree() {
+  const bundle = anatomyBundle();
+  const joint = bundle?.anatomy.joints.find((item) => item.id === anatomySelectedJointId);
+  if (!joint) return;
+  const oldSegment = bundle.anatomy.segments.find((item) => item.toJointId === joint.id);
+  if (!oldSegment) {
+    setAnatomyStatus("Корневой сустав переносить нельзя.", true);
+    return;
+  }
+  const newParentJointId = els.anatomyReparentParent.value;
+  const segmentId = els.anatomyReparentSegmentId.value.trim();
+  if (!newParentJointId || !/^[A-Za-z][A-Za-z0-9:_-]*$/.test(segmentId)) {
+    setAnatomyStatus("Укажи нового родителя и уникальный ID новой связи.", true);
+    return;
+  }
+  const segment = { id: segmentId };
+  const role = els.anatomyReparentSegmentRole.value.trim();
+  if (role) segment.role = role;
+  const operation = { type: "reparent-subtree", jointId: joint.id, newParentJointId, segment };
+  if (els.anatomyReparentAddConstraint.checked) {
+    const incoming = bundle.anatomy.segments.find((item) => item.toJointId === newParentJointId);
+    if (!incoming) {
+      setAnatomyStatus("Для hinge-ограничения новый родитель должен иметь входящий сегмент.", true);
+      return;
+    }
+    const minAngle = Number(els.anatomyReparentMin.value);
+    const maxAngle = Number(els.anatomyReparentMax.value);
+    if (!els.anatomyReparentMin.value.trim() || !els.anatomyReparentMax.value.trim() ||
+        !Number.isFinite(minAngle) || !Number.isFinite(maxAngle) || minAngle > maxAngle) {
+      setAnatomyStatus("Укажи корректные границы hinge: минимум не больше максимума.", true);
+      return;
+    }
+    let constraintId = `constraint:${segmentId}`;
+    let suffix = 1;
+    while (bundle.anatomy.constraints.some((item) => item.id === constraintId)) {
+      constraintId = `constraint:${segmentId}:${suffix++}`;
+    }
+    operation.constraint = {
+      id: constraintId,
+      pivotJointId: newParentJointId,
+      incomingSegmentId: incoming.id,
+      outgoingSegmentId: segmentId,
+      type: "hinge",
+      minAngle,
+      maxAngle,
+    };
+  }
+  if (applyAnatomyEdit(operation, "Поддерево перенесено. Координаты всех поз сохранены; действие можно отменить.")) {
+    anatomySelectedSegmentId = segmentId;
+    els.anatomyReparentSegmentId.value = "";
+    els.anatomyReparentSegmentRole.value = "";
+    els.anatomyReparentAddConstraint.checked = false;
+    renderAnatomyEditor();
+  }
 }
 
 function saveSelectedAnatomySegment() {
@@ -1134,6 +1236,8 @@ function attachListeners() {
     renderAnatomyEditor();
   });
   els.anatomySaveSegment.addEventListener("click", saveSelectedAnatomySegment);
+  els.anatomyReparentAddConstraint.addEventListener("change", () => renderAnatomyEditor());
+  els.anatomyReparentButton.addEventListener("click", reparentSelectedAnatomySubtree);
   els.anatomyConstraintType.addEventListener("change", (event) => {
     const angular = event.target.value === "hinge";
     const hasIncoming = Boolean(anatomyBundle()?.anatomy.segments.some((segment) =>
