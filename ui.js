@@ -3,6 +3,7 @@ import { SPECIES, speciesById, clonePose, KIND_COLOR } from "./model-data.js";
 import { createHistory } from "./history.js";
 import { convertLegacySpecies } from "./legacy-anatomy-converter.js";
 import { createAnatomyWorkspace } from "./anatomy-workspace.js";
+import { validateAnatomyBundle } from "./anatomy-model.js";
 import {
   restLengths,
   flipPose,
@@ -66,6 +67,7 @@ const els = {
   anatomyAddZ: document.getElementById("anatomyAddZ"),
   anatomyAddButton: document.getElementById("anatomyAddButton"),
   anatomyStatus: document.getElementById("anatomyStatus"),
+  anatomyExport: document.getElementById("anatomyExport"),
 };
 
 // ---------- State ----------
@@ -633,6 +635,35 @@ function removeSelectedAnatomySubtree() {
   }
 }
 
+function downloadAnatomyBundle() {
+  const bundle = anatomyBundle();
+  if (!bundle) {
+    setAnatomyStatus("Нет доступной рабочей анатомии для экспорта.", true);
+    return;
+  }
+  const validation = validateAnatomyBundle(bundle);
+  if (!validation.valid) {
+    setAnatomyStatus("Экспорт отменён: " + validation.errors.map((error) => error.message).join("; "), true);
+    return;
+  }
+  let url = null;
+  try {
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+      type: "application/json",
+    });
+    url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${speciesId}_anatomy-bundle.json`;
+    link.click();
+    setAnatomyStatus("Проверенный AnatomyBundle JSON экспортирован.");
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    setAnatomyStatus(`Ошибка экспорта анатомии: ${error?.message || "неизвестная ошибка"}`, true);
+  }
+}
+
 function undoAnatomyEdit() {
   const restored = anatomyWorkspace?.undo();
   if (!restored) return;
@@ -913,6 +944,7 @@ function attachListeners() {
   els.anatomyAddButton.addEventListener("click", addAnatomyJointFromForm);
   els.anatomyUndo.addEventListener("click", undoAnatomyEdit);
   els.anatomyRedo.addEventListener("click", redoAnatomyEdit);
+  els.anatomyExport.addEventListener("click", downloadAnatomyBundle);
   for (const slider of [els.rotXSlider, els.rotYSlider, els.rotZSlider]) {
     if (!slider) continue;
     slider.addEventListener("pointerdown", beginHistoryGroup);
