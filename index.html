@@ -133,6 +133,10 @@ button.reset-rot { background: rgba(255,255,255,0.08); color: var(--muted); font
           <button id="anatomyRedo" type="button" disabled>↷ Повторить</button>
         </div>
         <button id="anatomyExport" type="button" class="primary" style="margin-top:8px">Экспортировать AnatomyBundle JSON</button>
+        <label class="field">Импорт AnatomyBundle JSON (до 10 МБ)
+          <input id="anatomyImportFile" type="file" accept=".json,application/json" />
+        </label>
+        <p class="hint">Импорт заменяет только рабочую сессию конструктора. Некорректный файл не затронет текущие изменения.</p>
         <p class="hint" id="anatomyStatus" role="status" aria-live="polite">Рабочая копия анатомии готовится…</p>
       </details>
       <section>
