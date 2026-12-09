@@ -95,6 +95,7 @@ let editorHistory = null;
 let historyGroupActive = false;
 let anatomyWorkspace = null;
 let anatomySelectedJointId = null;
+let pendingAnatomyRemovalId = null;
 
 let canvas = els.canvas;
 let ctx = canvas.getContext("2d");
@@ -524,6 +525,9 @@ function renderAnatomyEditor() {
   els.anatomyJointSide.value = selected?.side ?? "center";
   els.anatomySaveJoint.disabled = !selected;
   els.anatomyRemoveJoint.disabled = !selected || !anatomyJointParent(bundle, selected.id);
+  els.anatomyRemoveJoint.textContent = pendingAnatomyRemovalId === selected?.id
+    ? "Подтвердить удаление"
+    : "Удалить поддерево";
 
   els.anatomyAddParent.replaceChildren();
   for (const joint of joints) {
@@ -614,10 +618,13 @@ function removeSelectedAnatomySubtree() {
   const bundle = anatomyBundle();
   const joint = bundle?.anatomy.joints.find((item) => item.id === anatomySelectedJointId);
   if (!joint || !anatomyJointParent(bundle, joint.id)) return;
-  const confirmed = window.confirm(
-    `Удалить сустав «${joint.label}» и всё его поддерево из анатомии и всех поз?`,
-  );
-  if (!confirmed) return;
+  if (pendingAnatomyRemovalId !== joint.id) {
+    pendingAnatomyRemovalId = joint.id;
+    setAnatomyStatus(`Повторно нажми «Подтвердить удаление», чтобы удалить «${joint.label}» и всё поддерево.`);
+    renderAnatomyEditor();
+    return;
+  }
+  pendingAnatomyRemovalId = null;
   const parentId = anatomyJointParent(bundle, joint.id);
   if (applyAnatomyEdit({ type: "remove-subtree", jointId: joint.id },
     "Поддерево удалено. Его можно восстановить через Undo.")) {
@@ -898,6 +905,7 @@ function attachListeners() {
   els.btnRedo.addEventListener("click", redoEditor);
   els.anatomyJointSelect.addEventListener("change", (event) => {
     anatomySelectedJointId = event.target.value;
+    pendingAnatomyRemovalId = null;
     renderAnatomyEditor();
   });
   els.anatomySaveJoint.addEventListener("click", saveSelectedAnatomyJoint);
