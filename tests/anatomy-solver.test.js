@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { tryDragAnatomyJoint } from "../anatomy-solver.js";
 import { SPECIES } from "../model-data.js";
 import { convertLegacySpecies } from "../legacy-anatomy-converter.js";
-import { dragJoint, poseRestAngles, restLengths } from "../model-lib.js";
+import { dragJoint, poseRestAngles, restLengths, rotatePose3D } from "../model-lib.js";
 
 function fixture(options = {}) {
   const anatomy = {
@@ -401,4 +401,78 @@ test("AnatomyDefinition solver matches legacy drag across built-in species and p
 
   assert.ok(compared >= 100, "expected broad differential coverage, got " + compared);
   assert.ok(skippedBoundary < compared, "too many cases skipped at editing bounds");
+});
+
+test("AnatomyDefinition solver matches legacy drag after committed 3D rotations", () => {
+  let compared = 0;
+  let skippedBoundary = 0;
+  const epsilon = 1e-8;
+
+  for (const legacySpecies of SPECIES) {
+    const bundle = convertLegacySpecies(legacySpecies);
+    assert.equal(bundle.valid, true, legacySpecies.id);
+    const basePose = bundle.poses.find((pose) => pose.id === bundle.anatomy.referencePoseId);
+    const rotatedPoints = rotatePose3D(basePose.jointPositions, 23, -31, 17);
+    const transientReference = {
+      ...basePose,
+      id: "runtime-baseline:" + legacySpecies.id,
+      jointPositions: rotatedPoints,
+    };
+    const currentPose = {
+      ...basePose,
+      id: "runtime-current:" + legacySpecies.id,
+      jointPositions: rotatedPoints,
+    };
+    const restAngles = poseRestAngles(legacySpecies, rotatedPoints);
+    const lengths = restLengths(legacySpecies, rotatedPoints);
+
+    for (const joint of legacySpecies.joints) {
+      if (!joint.parent) continue;
+      const pivot = rotatedPoints[joint.parent];
+      const point = rotatedPoints[joint.id];
+      const dx = point.x - pivot.x;
+      const dy = point.y - pivot.y;
+      const planarLength = Math.hypot(dx, dy);
+      if (planarLength <= epsilon || lengths[joint.id] <= epsilon) continue;
+
+      const pivotDefinition = legacySpecies.joints.find((item) => item.id === joint.parent);
+      if (pivotDefinition?.parent) {
+        const grandparent = rotatedPoints[pivotDefinition.parent];
+        if (Math.hypot(pivot.x - grandparent.x, pivot.y - grandparent.y) <= epsilon) continue;
+      }
+
+      const targetAngle = Math.atan2(dy, dx) - 2 * Math.PI / 180;
+      const targetX = pivot.x + Math.cos(targetAngle) * planarLength;
+      const targetY = pivot.y + Math.sin(targetAngle) * planarLength;
+      const legacyResult = dragJoint(
+        legacySpecies, rotatedPoints, lengths, joint.id,
+        targetX, targetY, true, restAngles,
+      );
+      const anatomyResult = tryDragAnatomyJoint(
+        bundle.anatomy, transientReference, currentPose,
+        joint.id, targetX, targetY,
+      );
+      if (anatomyResult.status === "rejected" &&
+          anatomyResult.error.code === "subtree-out-of-bounds") {
+        skippedBoundary += 1;
+        continue;
+      }
+      assert.notEqual(anatomyResult.status, "rejected",
+        legacySpecies.id + "/" + joint.id + ": " + JSON.stringify(anatomyResult.error));
+      for (const definition of legacySpecies.joints) {
+        const expected = legacyResult[definition.id];
+        const actual = anatomyResult.pose.jointPositions[definition.id];
+        assert.ok(Math.abs(actual.x - expected.x) < 1e-9,
+          legacySpecies.id + "/" + joint.id + "/" + definition.id + " x");
+        assert.ok(Math.abs(actual.y - expected.y) < 1e-9,
+          legacySpecies.id + "/" + joint.id + "/" + definition.id + " y");
+        assert.ok(Math.abs((actual.z ?? 0) - (expected.z ?? 0)) < 1e-9,
+          legacySpecies.id + "/" + joint.id + "/" + definition.id + " z");
+      }
+      compared += 1;
+    }
+  }
+
+  assert.ok(compared >= 40, "expected rotated differential coverage, got " + compared);
+  assert.ok(skippedBoundary < compared, "too many rotated cases skipped at editing bounds");
 });
