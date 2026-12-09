@@ -769,6 +769,11 @@ test("anatomy constructor adds an explicitly positioned joint to every preset an
   await page.locator("#anatomyAddX").fill("0.61");
   await page.locator("#anatomyAddY").fill("0.22");
   await page.locator("#anatomyAddZ").fill("0.07");
+  await page.locator("#anatomyAddX").fill("");
+  await page.locator("#anatomyAddButton").click();
+  assert.equal(await page.locator("#anatomyJointSelect option").filter({ hasText: "testAppendage" }).count(), 0);
+  assert.match(await page.locator("#anatomyStatus").innerText(), /координаты/i);
+  await page.locator("#anatomyAddX").fill("0.61");
   await page.locator("#anatomyAddButton").click();
 
   const option = page.locator("#anatomyJointSelect option").filter({ hasText: "testAppendage" });
