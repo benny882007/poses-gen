@@ -164,7 +164,12 @@ test("converter preserves unmapped species, joint, preset, and point metadata", 
   assert.deepEqual(result.legacyExtras, {
     species: { blurb: species.blurb, futureSpeciesData: { source: "extension", flags: ["alpha"] } },
     joints: {
-      head: { futureJointData: { confidence: 0.97, tags: ["landmark"] } },
+      head: {
+        flex: 35,
+        hyperext: 10,
+        bendSign: 1,
+        futureJointData: { confidence: 0.97, tags: ["landmark"] },
+      },
     },
     presets: {
       [species.presets[0].id]: { futurePresetData: { revision: 4, notes: ["custom"] } },
@@ -183,6 +188,34 @@ test("converter preserves unmapped species, joint, preset, and point metadata", 
   assert.deepEqual(species.joints.find((joint) => joint.id === "head").futureJointData.tags, ["landmark"]);
   assert.deepEqual(species.presets[0].futurePresetData.notes, ["custom"]);
   assert.equal(species.presets[0].pose.head.futurePointData.authoringTool, "next-editor");
+});
+
+test("converter preserves original joint limit fields for constrained and unconstrained joints", () => {
+  const species = structuredClone(SPECIES[0]);
+  const root = species.joints.find((joint) => joint.id === "pelvis");
+  const rootChild = species.joints.find((joint) => joint.id === "neck");
+  const constrained = species.joints.find((joint) => joint.id === "head");
+  delete root.flex;
+  root.hyperext = null;
+  rootChild.flex = 42;
+  constrained.flex = 180;
+  delete constrained.hyperext;
+
+  const result = convertLegacySpecies(species);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.legacyExtras.joints.pelvis, {
+    hyperext: null,
+    bendSign: 1,
+  });
+  assert.deepEqual(result.legacyExtras.joints.neck, {
+    flex: 42,
+    hyperext: 8,
+    bendSign: 1,
+  });
+  assert.deepEqual(result.legacyExtras.joints.head, {
+    flex: 180,
+    bendSign: 1,
+  });
 });
 
 test("converter rejects missing reference coordinates and does not mutate input", () => {
