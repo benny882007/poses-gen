@@ -673,7 +673,7 @@ Legacy `kind/thick` используются не только для сегме
 Конвертер отделяет данные, которые уже перенесены в AnatomyDefinition/VisualDefinition/PoseDefinition, от полей legacy-объектов, для которых пока нет целевого семантического поля:
 
 - Неизвестные свойства верхнего объекта species сохраняются в `legacyExtras.species`.
-- Неизвестные свойства каждого joint сохраняются в `legacyExtras.joints[jointId]`; свойства, уже отображённые в новой схеме (ID, label, parent topology, flex/hyperext/bendSign, kind/thick), повторно туда не копируются.
+- Неизвестные свойства каждого joint сохраняются в `legacyExtras.joints[jointId]`; свойства, уже отображённые в новой схеме (ID, label, parent topology, flex/hyperext/bendSign, kind/thick), повторно туда не копируются. Вычисляемый legacy `restAngle` также исключается: нейтральная геометрия задаётся reference pose и не должна дублироваться.
 - Неизвестные свойства каждого preset сохраняются в `legacyExtras.presets[presetId]`; `id`, `label` и `pose` переносятся отдельно.
 - Все свойства записей точек позы, включая дополнительные metadata у известных и неизвестных joint IDs, копируются глубоко в `PoseDefinition.jointPositions`.
 - Снимки extras не разделяют вложенные mutable-объекты с исходным species. Изменение результата конвертации не меняет входные данные.
