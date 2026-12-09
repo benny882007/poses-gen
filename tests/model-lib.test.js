@@ -581,6 +581,65 @@ test("flipPose swaps every built-in mirrored joint pair", () => {
   }
 });
 
+test("serialized storage round-trip preserves every species pose and unknown joint coordinates", () => {
+  for (const species of SPECIES) {
+    for (const preset of species.presets) {
+      const extraId = "futureJoint_" + species.id;
+      const extraPoint = { x: 0.713, y: 0.287, z: -0.125 };
+      const stored = JSON.parse(JSON.stringify({
+        speciesId: species.id,
+        presetId: preset.id,
+        pose: { ...preset.pose, [extraId]: extraPoint },
+        rotX: 17,
+        rotY: -23,
+        rotZ: 41,
+      }));
+
+      const restored = normalizeStoredPose(species, stored.pose);
+      assert.ok(restored, species.id + "/" + preset.id + " should restore");
+      assert.deepEqual(restored[extraId], extraPoint);
+      for (const joint of species.joints) {
+        assert.deepEqual(
+          restored[joint.id],
+          { ...preset.pose[joint.id], z: preset.pose[joint.id].z ?? 0 },
+          species.id + "/" + preset.id + "/" + joint.id,
+        );
+      }
+
+      const rotation = normalizeStoredRotation(stored);
+      assert.deepEqual(rotation, { rotX: 17, rotY: -23, rotZ: 41 });
+      const exported = poseJson(species, restored, 800, 600);
+      assert.deepEqual(exported.extraJoints[extraId], {
+        x: extraPoint.x * 800,
+        y: extraPoint.y * 600,
+        z: extraPoint.z,
+      });
+    }
+  }
+});
+
+test("stored-pose normalization isolates malformed known and unknown points", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const validExtra = { x: 0.7, y: 0.2, z: 0.3 };
+  const restored = normalizeStoredPose(species, {
+    pelvis: { x: 0.2, y: 0.4, z: 0.1 },
+    head: { x: Infinity, y: 0.1 },
+    futureTail: validExtra,
+    malformedFutureWing: { x: 0.4, y: NaN, z: 0.2 },
+  });
+  assert.ok(restored);
+  assert.deepEqual(restored.pelvis, { x: 0.2, y: 0.4, z: 0.1 });
+  assert.deepEqual(restored.head, {
+    ...species.presets[0].pose.head,
+    z: species.presets[0].pose.head.z ?? 0,
+  });
+  assert.deepEqual(restored.futureTail, validExtra);
+  assert.equal(Object.hasOwn(restored, "malformedFutureWing"), false);
+  assert.equal(normalizeStoredPose(species, {
+    futureTail: validExtra,
+  }), null);
+});
+
 test("stored-pose normalization ignores prototype-sensitive unknown joint keys", () => {
   const species = SPECIES.find((item) => item.id === "human");
   const candidate = JSON.parse(JSON.stringify({
