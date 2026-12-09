@@ -270,6 +270,50 @@ function reparentSubtree(bundle, operation) {
   });
 }
 
+
+function addDefinition(bundle, operation, collection, label) {
+  const definition = operation.definition;
+  if (!isRecord(definition) || typeof definition.id !== "string" || !definition.id.trim()) {
+    return failure(bundle, "INVALID_NEW_" + label.toUpperCase(), "$.operation.definition",
+      "A definition with a non-empty ID is required.");
+  }
+  const candidate = cloneValue(bundle);
+  candidate.anatomy[collection].push(cloneValue(definition));
+  return commit(candidate);
+}
+
+function updateDefinition(bundle, operation, collection, label) {
+  const definition = operation.definition;
+  if (!isRecord(definition) || typeof definition.id !== "string" || !definition.id.trim()) {
+    return failure(bundle, "INVALID_UPDATED_" + label.toUpperCase(), "$.operation.definition",
+      "A replacement definition with the existing ID is required.");
+  }
+  const index = bundle.anatomy[collection].findIndex((item) => item.id === operation.definitionId);
+  if (index < 0) {
+    return failure(bundle, "UNKNOWN_" + label.toUpperCase(), "$.operation.definitionId",
+      "Definition does not exist.");
+  }
+  if (definition.id !== operation.definitionId) {
+    return failure(bundle, "IMMUTABLE_DEFINITION_ID", "$.operation.definition.id",
+      "Definition IDs are stable and cannot be changed by an update.");
+  }
+  const candidate = cloneValue(bundle);
+  candidate.anatomy[collection][index] = cloneValue(definition);
+  return commit(candidate);
+}
+
+function removeDefinition(bundle, operation, collection, label) {
+  const id = operation.definitionId;
+  const index = bundle.anatomy[collection].findIndex((item) => item.id === id);
+  if (index < 0) {
+    return failure(bundle, "UNKNOWN_" + label.toUpperCase(), "$.operation.definitionId",
+      "Definition does not exist.");
+  }
+  const candidate = cloneValue(bundle);
+  const [removed] = candidate.anatomy[collection].splice(index, 1);
+  return commit(candidate, { [collection]: [cloneValue(removed)] });
+}
+
 function renameJoint(bundle, operation) {
   if (typeof operation.label !== "string" || !operation.label.trim()) {
     return failure(bundle, "INVALID_JOINT_LABEL", "$.operation.label", "Joint label must be a non-empty string.");
@@ -292,6 +336,10 @@ function renameJoint(bundle, operation) {
  * - { type: "add-joint", parentJointId, joint, segment, posePositions, constraint? }
  * - { type: "remove-subtree", jointId }
  * - { type: "rename-joint", jointId, label }
+ * - { type: "add|update-constraint", definition }
+ * - { type: "remove-constraint", definitionId }
+ * - { type: "add|update-surface", definition }
+ * - { type: "remove-surface", definitionId }
  */
 export function applyAnatomyOperation(bundle, operation) {
   const initialValidation = validateAnatomyBundle(bundle);
@@ -311,6 +359,24 @@ export function applyAnatomyOperation(bundle, operation) {
       break;
     case "reparent-subtree":
       result = reparentSubtree(snapshot, operation);
+      break;
+    case "add-constraint":
+      result = addDefinition(snapshot, operation, "constraints", "constraint");
+      break;
+    case "update-constraint":
+      result = updateDefinition(snapshot, operation, "constraints", "constraint");
+      break;
+    case "remove-constraint":
+      result = removeDefinition(snapshot, operation, "constraints", "constraint");
+      break;
+    case "add-surface":
+      result = addDefinition(snapshot, operation, "surfaces", "surface");
+      break;
+    case "update-surface":
+      result = updateDefinition(snapshot, operation, "surfaces", "surface");
+      break;
+    case "remove-surface":
+      result = removeDefinition(snapshot, operation, "surfaces", "surface");
       break;
     case "rename-joint":
       result = renameJoint(snapshot, operation);
