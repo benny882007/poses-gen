@@ -1,0 +1,298 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { tryDragAnatomyJoint } from "../anatomy-solver.js";
+
+function fixture(options = {}) {
+  const anatomy = {
+    id: "test-rig",
+    label: "Test rig",
+    schemaVersion: 1,
+    referencePoseId: "test-rest",
+    joints: [
+      { id: "root", label: "Root" },
+      { id: "pivot", label: "Pivot" },
+      { id: "arm", label: "Arm" },
+      { id: "hand", label: "Hand" },
+      { id: "leg", label: "Leg" },
+    ],
+    segments: [
+      { id: "root-pivot", fromJointId: "root", toJointId: "pivot" },
+      { id: "pivot-arm", fromJointId: "pivot", toJointId: "arm" },
+      { id: "arm-hand", fromJointId: "arm", toJointId: "hand" },
+      { id: "pivot-leg", fromJointId: "pivot", toJointId: "leg" },
+    ],
+    constraints: [
+      {
+        id: "arm-hinge",
+        pivotJointId: "pivot",
+        incomingSegmentId: "root-pivot",
+        outgoingSegmentId: "pivot-arm",
+        type: "hinge",
+        minAngle: -10,
+        maxAngle: 20,
+        referenceFrame: "pose-xy",
+        bendDirection: "positive",
+      },
+      {
+        id: "leg-hinge",
+        pivotJointId: "pivot",
+        incomingSegmentId: "root-pivot",
+        outgoingSegmentId: "pivot-leg",
+        type: "hinge",
+        minAngle: -30,
+        maxAngle: 30,
+        referenceFrame: "pose-xy",
+        bendDirection: "positive",
+      },
+    ],
+    surfaces: [],
+    symmetryPairs: [],
+  };
+  if (options.constraint) anatomy.constraints[0] = { ...anatomy.constraints[0], ...options.constraint };
+  const referencePose = {
+    id: "test-rest",
+    anatomyId: "test-rig",
+    label: "Rest",
+    jointPositions: {
+      root: { x: 0.2, y: 0.5, z: 0 },
+      pivot: { x: 0.4, y: 0.5, z: 0 },
+      arm: { x: 0.6, y: 0.5, z: 0 },
+      hand: { x: 0.75, y: 0.5, z: 0 },
+      leg: { x: 0.4, y: 0.7, z: 0 },
+    },
+  };
+  const currentPose = structuredClone(referencePose);
+  currentPose.id = "test-current";
+  if (options.currentPose) currentPose.jointPositions = options.currentPose;
+  return { anatomy, referencePose, currentPose };
+}
+
+function angleFrom(pivot, point) {
+  return Math.atan2(point.y - pivot.y, point.x - pivot.x) * 180 / Math.PI;
+}
+
+test("AnatomyDefinition solver applies a branch-local hinge limit", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const target = 80 * Math.PI / 180;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + 0.2 * Math.cos(target), 0.5 + 0.2 * Math.sin(target),
+  );
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm) - 20) < 1e-8);
+  assert.deepEqual(result.pose.jointPositions.leg, currentPose.jointPositions.leg);
+  assert.deepEqual(result.pose.jointPositions.hand, {
+    ...currentPose.jointPositions.hand,
+    x: currentPose.jointPositions.hand.x + result.pose.jointPositions.arm.x - currentPose.jointPositions.arm.x,
+    y: currentPose.jointPositions.hand.y + result.pose.jointPositions.arm.y - currentPose.jointPositions.arm.y,
+  });
+  assert.equal(result.error, null);
+});
+
+test("hinge angle is measured relative to reference pose, not world zero", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const rest = referencePose.jointPositions;
+  rest.arm = { x: 0.4, y: 0.7, z: 0 };
+  currentPose.jointPositions.arm = { x: 0.4, y: 0.7, z: 0 };
+  const target = 170 * Math.PI / 180;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + 0.2 * Math.cos(target), 0.5 + 0.2 * Math.sin(target),
+  );
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm) - 110) < 1e-8);
+});
+
+test("negative bend direction reverses the signed hinge range", () => {
+  const { anatomy, referencePose, currentPose } = fixture({
+    constraint: { bendDirection: "negative", minAngle: -20, maxAngle: 10 },
+  });
+  const target = 80 * Math.PI / 180;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + 0.2 * Math.cos(target), 0.5 + 0.2 * Math.sin(target),
+  );
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm) + 10) < 1e-8);
+});
+
+test("fixed constraint preserves the reference relative angle", () => {
+  const { anatomy, referencePose, currentPose } = fixture({
+    constraint: { type: "fixed", minAngle: undefined, maxAngle: undefined },
+  });
+  const target = 80 * Math.PI / 180;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + 0.2 * Math.cos(target), 0.5 + 0.2 * Math.sin(target),
+  );
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm)) < 1e-8);
+});
+
+test("free constraint leaves the target direction unconstrained", () => {
+  const { anatomy, referencePose, currentPose } = fixture({
+    constraint: { type: "free", minAngle: undefined, maxAngle: undefined },
+  });
+  const target = 80 * Math.PI / 180;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + 0.2 * Math.cos(target), 0.5 + 0.2 * Math.sin(target),
+  );
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm) - 80) < 1e-8);
+});
+
+test("constraints can be explicitly bypassed without mutating anatomy", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const target = 80 * Math.PI / 180;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + 0.2 * Math.cos(target), 0.5 + 0.2 * Math.sin(target),
+    { enforceConstraints: false },
+  );
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm) - 80) < 1e-8);
+});
+
+test("drag preserves 3D segment length, Z and descendant offsets", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const points = currentPose.jointPositions;
+  points.arm.z = 0.1;
+  points.hand.z = 0.1;
+  points.hand.x = 0.75;
+  points.hand.y = 0.5;
+  const beforeLength = Math.hypot(
+    points.arm.x - points.pivot.x,
+    points.arm.y - points.pivot.y,
+    points.arm.z - points.pivot.z,
+  );
+  const target = 60 * Math.PI / 180;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + 0.5 * Math.cos(target), 0.5 + 0.5 * Math.sin(target),
+    { enforceConstraints: false },
+  );
+  assert.equal(result.status, "applied");
+  const next = result.pose.jointPositions;
+  const afterLength = Math.hypot(
+    next.arm.x - next.pivot.x,
+    next.arm.y - next.pivot.y,
+    next.arm.z - next.pivot.z,
+  );
+  assert.ok(Math.abs(afterLength - beforeLength) < 1e-12);
+  assert.equal(next.arm.z, points.arm.z);
+  assert.ok(Math.abs((next.hand.x - next.arm.x) - (points.hand.x - points.arm.x)) < 1e-12);
+  assert.ok(Math.abs((next.hand.y - next.arm.y) - (points.hand.y - points.arm.y)) < 1e-12);
+});
+
+test("root drag translates its complete subtree as one rigid group", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "root", 0.3, 0.6,
+  );
+  assert.equal(result.status, "applied");
+  for (const id of ["root", "pivot", "arm", "hand", "leg"]) {
+    assert.ok(Math.abs(result.pose.jointPositions[id].x - currentPose.jointPositions[id].x - 0.1) < 1e-12);
+    assert.ok(Math.abs(result.pose.jointPositions[id].y - currentPose.jointPositions[id].y - 0.1) < 1e-12);
+  }
+});
+
+test("shared subtree translation is clamped without distorting its geometry", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "root", 0.99, 0.5,
+  );
+  assert.equal(result.status, "applied");
+  const dx = result.pose.jointPositions.root.x - currentPose.jointPositions.root.x;
+  for (const id of ["pivot", "arm", "hand", "leg"]) {
+    assert.ok(Math.abs(result.pose.jointPositions[id].x - currentPose.jointPositions[id].x - dx) < 1e-12);
+  }
+  assert.ok(result.pose.jointPositions.hand.x <= 0.98);
+});
+
+test("extra joints and pose metadata survive a successful operation", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  currentPose.metadata = { source: "user", revision: 4 };
+  currentPose.jointPositions.futureTail = { x: 0.7, y: 0.8, z: 0.1, marker: "keep" };
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm", 0.4, 0.7,
+    { enforceConstraints: false },
+  );
+  assert.equal(result.status, "applied");
+  assert.deepEqual(result.pose.metadata, currentPose.metadata);
+  assert.deepEqual(result.pose.jointPositions.futureTail, currentPose.jointPositions.futureTail);
+  assert.notEqual(result.pose.jointPositions, currentPose.jointPositions);
+});
+
+test("undefined reference or current incoming direction skips only that constraint", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  referencePose.jointPositions.pivot = { ...referencePose.jointPositions.root };
+  const refResult = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm", 0.4, 0.7,
+  );
+  assert.equal(refResult.status, "applied");
+  assert.ok(refResult.warnings.some((warning) => warning.code === "undefined-reference-incoming-direction"));
+
+  const fixture2 = fixture();
+  fixture2.currentPose.jointPositions.pivot = { ...fixture2.currentPose.jointPositions.root };
+  const currentResult = tryDragAnatomyJoint(
+    fixture2.anatomy, fixture2.referencePose, fixture2.currentPose, "arm", 0.4, 0.7,
+  );
+  assert.equal(currentResult.status, "applied");
+  assert.ok(currentResult.warnings.some((warning) => warning.code === "undefined-current-incoming-direction"));
+});
+
+test("zero length, zero target direction and zero planar length have explicit outcomes", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  currentPose.jointPositions.arm = { ...currentPose.jointPositions.pivot };
+  let result = tryDragAnatomyJoint(anatomy, referencePose, currentPose, "arm", 0.4, 0.7);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "zero-segment-length");
+
+  const f2 = fixture();
+  result = tryDragAnatomyJoint(f2.anatomy, f2.referencePose, f2.currentPose, "arm", 0.4, 0.5);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "zero-target-direction");
+
+  const f3 = fixture();
+  f3.currentPose.jointPositions.arm = { x: 0.4, y: 0.5, z: 0.2 };
+  result = tryDragAnatomyJoint(f3.anatomy, f3.referencePose, f3.currentPose, "arm", 0.7, 0.5);
+  assert.equal(result.status, "unchanged");
+  assert.ok(result.warnings.some((warning) => warning.code === "zero-planar-length"));
+});
+
+test("invalid anatomy, pose ownership and missing points are rejected transactionally", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const broken = structuredClone(anatomy);
+  broken.segments.pop();
+  assert.equal(tryDragAnatomyJoint(broken, referencePose, currentPose, "arm", 0.4, 0.7).error.code,
+    "invalid-anatomy");
+  const wrongOwner = { ...currentPose, anatomyId: "other" };
+  assert.equal(tryDragAnatomyJoint(anatomy, referencePose, wrongOwner, "arm", 0.4, 0.7).error.code,
+    "invalid-current-pose");
+  const missing = structuredClone(currentPose);
+  delete missing.jointPositions.hand;
+  const result = tryDragAnatomyJoint(anatomy, referencePose, missing, "arm", 0.4, 0.7);
+  assert.equal(result.error.code, "invalid-current-pose");
+  assert.equal(result.pose, missing);
+});
+
+test("reference pose identity and epsilon are validated", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  assert.equal(tryDragAnatomyJoint(
+    anatomy, { ...referencePose, id: "wrong" }, currentPose, "arm", 0.4, 0.7,
+  ).error.code, "invalid-reference-pose");
+  assert.equal(tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm", 0.4, 0.7, { epsilon: 0 },
+  ).error.code, "invalid-epsilon");
+});
+
+test("constraint degeneracy does not silently substitute a zero angle", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  referencePose.jointPositions.arm = { ...referencePose.jointPositions.pivot };
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm", 0.4, 0.7,
+  );
+  assert.equal(result.status, "applied");
+  assert.ok(result.warnings.some((warning) => warning.code === "undefined-reference-outgoing-direction"));
+});
