@@ -1102,12 +1102,14 @@ test("anatomy constructor reparents a complete subtree, preserves every pose and
   await page.locator("#anatomyJointSelect").selectOption("rShoulder");
   assert.equal(await page.locator("#anatomyReparentButton").isEnabled(), true);
   await page.locator("#anatomyReparentParent").selectOption("lHip");
+  assert.equal(await page.locator("#anatomyReparentParent").inputValue(), "lHip");
   await page.locator("#anatomyReparentSegmentId").fill("segment:shoulder-under-hip");
   await page.locator("#anatomyReparentSegmentRole").fill("relocated-shoulder-link");
   await page.locator("#anatomyReparentAddConstraint").check();
   await page.locator("#anatomyReparentMin").fill("-25");
   await page.locator("#anatomyReparentMax").fill("65");
   await page.locator("#anatomyReparentButton").click();
+  assert.match(await page.locator("#anatomyStatus").innerText(), /Поддерево перенесено/);
 
   const moved = await exportBundle();
   const movedEdge = moved.anatomy.segments.find((item) => item.id === "segment:shoulder-under-hip");
