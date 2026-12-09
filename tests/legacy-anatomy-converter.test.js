@@ -307,6 +307,24 @@ test("converter preserves zero and unbounded non-negative legacy angle limits", 
   assert.ok(zeroConstraint.minAngle === 0);
 });
 
+test("converter rejects legacy bend signs that cannot be represented by the v2 solver", () => {
+  for (const bendSign of [0, 2, -2, "−1", "1"]) {
+    const species = structuredClone(SPECIES[0]);
+    species.joints.find((joint) => joint.id === "head").bendSign = bendSign;
+    const result = convertLegacySpecies(species);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some((error) => error.code === "INVALID_LEGACY_BEND_SIGN"));
+  }
+
+  for (const bendSign of [undefined, null, -1, 1]) {
+    const species = structuredClone(SPECIES[0]);
+    const head = species.joints.find((joint) => joint.id === "head");
+    if (bendSign === undefined) delete head.bendSign;
+    else head.bendSign = bendSign;
+    assert.equal(convertLegacySpecies(species).valid, true);
+  }
+});
+
 test("converter rejects presets without labels", () => {
   const species = structuredClone(SPECIES[0]);
   delete species.presets[0].label;
