@@ -479,6 +479,101 @@ test("AnatomyDefinition solver matches legacy drag across sequential edits and p
   }
 });
 
+test("sequential branch edits match legacy after multiple committed 3D rotations", () => {
+  const epsilon = 1e-8;
+  let compared = 0;
+  let speciesCompared = 0;
+  let skippedBoundary = 0;
+
+  for (const legacySpecies of SPECIES) {
+    const bundle = convertLegacySpecies(legacySpecies);
+    assert.equal(bundle.valid, true, legacySpecies.id);
+    const basePose = bundle.poses.find((pose) => pose.id === bundle.anatomy.referencePoseId);
+    let rotatedPoints = basePose.jointPositions;
+    rotatedPoints = rotatePose3D(rotatedPoints, 17, -11, 0);
+    rotatedPoints = rotatePose3D(rotatedPoints, 0, 0, 13);
+    rotatedPoints = rotatePose3D(rotatedPoints, -7, 9, 0);
+
+    const referencePose = {
+      ...basePose,
+      id: "multi-rotation-baseline:" + legacySpecies.id,
+      jointPositions: rotatedPoints,
+    };
+    let currentPose = {
+      ...basePose,
+      id: "multi-rotation-current:" + legacySpecies.id,
+      jointPositions: rotatedPoints,
+    };
+    let expected = rotatedPoints;
+    const restAngles = poseRestAngles(legacySpecies, rotatedPoints);
+    const lengths = restLengths(legacySpecies, rotatedPoints);
+    const childrenByPivot = new Map();
+
+    for (const joint of legacySpecies.joints) {
+      if (!joint.parent) continue;
+      const pivotDefinition = legacySpecies.joints.find((item) => item.id === joint.parent);
+      if (!pivotDefinition?.parent) continue;
+      const pivot = rotatedPoints[joint.parent];
+      const point = rotatedPoints[joint.id];
+      const grandparent = rotatedPoints[pivotDefinition.parent];
+      if (!pivot || !point || !grandparent || lengths[joint.id] <= epsilon ||
+          Math.hypot(point.x - pivot.x, point.y - pivot.y) <= epsilon ||
+          Math.hypot(pivot.x - grandparent.x, pivot.y - grandparent.y) <= epsilon) continue;
+      if (!childrenByPivot.has(joint.parent)) childrenByPivot.set(joint.parent, []);
+      childrenByPivot.get(joint.parent).push(joint);
+    }
+
+    const branch = [...childrenByPivot.values()].find((children) => children.length >= 2);
+    if (!branch) continue;
+    const selected = branch.slice(0, 2);
+
+    for (let index = 0; index < 6; index += 1) {
+      const joint = selected[index % selected.length];
+      const pivot = expected[joint.parent];
+      const point = expected[joint.id];
+      const angle = Math.atan2(point.y - pivot.y, point.x - pivot.x) +
+        (index % 2 === 0 ? 1 : -1) * Math.PI / 180;
+      const radius = Math.hypot(point.x - pivot.x, point.y - pivot.y);
+      const targetX = pivot.x + Math.cos(angle) * radius;
+      const targetY = pivot.y + Math.sin(angle) * radius;
+      const legacyResult = dragJoint(
+        legacySpecies, expected, lengths, joint.id, targetX, targetY, true, restAngles,
+      );
+      const anatomyResult = tryDragAnatomyJoint(
+        bundle.anatomy, referencePose, currentPose, joint.id, targetX, targetY,
+      );
+
+      if (anatomyResult.status === "rejected" &&
+          anatomyResult.error.code === "subtree-out-of-bounds") {
+        skippedBoundary += 1;
+        continue;
+      }
+      assert.notEqual(anatomyResult.status, "rejected",
+        legacySpecies.id + "/" + joint.id + ": " + JSON.stringify(anatomyResult.error));
+      expected = legacyResult;
+      currentPose = anatomyResult.pose;
+
+      for (const definition of legacySpecies.joints) {
+        const expectedPoint = expected[definition.id];
+        const actualPoint = currentPose.jointPositions[definition.id];
+        assert.ok(Math.abs(actualPoint.x - expectedPoint.x) < 1e-9,
+          legacySpecies.id + "/" + joint.id + "/" + definition.id + " x");
+        assert.ok(Math.abs(actualPoint.y - expectedPoint.y) < 1e-9,
+          legacySpecies.id + "/" + joint.id + "/" + definition.id + " y");
+        assert.ok(Math.abs((actualPoint.z ?? 0) - (expectedPoint.z ?? 0)) < 1e-9,
+          legacySpecies.id + "/" + joint.id + "/" + definition.id + " z");
+      }
+      compared += 1;
+    }
+    if (compared > 0) speciesCompared += 1;
+  }
+
+  assert.ok(speciesCompared >= 6,
+    "expected sequential coverage across at least six species, got " + speciesCompared);
+  assert.ok(compared >= 30, "expected at least 30 sequential branch edits, got " + compared);
+  assert.ok(skippedBoundary < compared, "too many operations skipped at editing bounds");
+});
+
 test("AnatomyDefinition solver matches legacy drag after committed 3D rotations", () => {
   let compared = 0;
   let skippedBoundary = 0;
