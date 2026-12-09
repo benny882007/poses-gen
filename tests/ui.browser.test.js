@@ -1161,3 +1161,130 @@ test("anatomy constructor prevents reparenting the root and excludes descendants
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("anatomy constructor manages ordered polygon surfaces with validation and undo/redo", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  async function exportBundle() {
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#anatomyExport").click();
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  }
+
+  await page.locator("#anatomySurfaceSelect").selectOption("");
+  await page.locator("#anatomySurfaceId").fill("test-membrane");
+  await page.locator("#anatomySurfaceAnchors").fill("pelvis\\nneck\\nhead");
+  await page.locator("#anatomySurfaceClosed").check();
+  await page.locator("#anatomySurfaceAdd").click();
+  let bundle = await exportBundle();
+  let surface = bundle.anatomy.surfaces.find((item) => item.id === "test-membrane");
+  assert.deepEqual(surface.anchorJointIds, ["pelvis", "neck", "head"]);
+  assert.equal(surface.closed, true);
+  assert.equal(validateAnatomyBundle(bundle).valid, true);
+
+  await page.locator("#anatomySurfaceAnchors").fill("head\\nneck\\npelvis");
+  await page.locator("#anatomySurfaceClosed").uncheck();
+  await page.locator("#anatomySurfaceSave").click();
+  bundle = await exportBundle();
+  surface = bundle.anatomy.surfaces.find((item) => item.id === "test-membrane");
+  assert.deepEqual(surface.anchorJointIds, ["head", "neck", "pelvis"]);
+  assert.equal(surface.closed, false);
+
+  await page.locator("#anatomyUndo").click();
+  bundle = await exportBundle();
+  surface = bundle.anatomy.surfaces.find((item) => item.id === "test-membrane");
+  assert.deepEqual(surface.anchorJointIds, ["pelvis", "neck", "head"]);
+  assert.equal(surface.closed, true);
+
+  await page.locator("#anatomyRedo").click();
+  bundle = await exportBundle();
+  surface = bundle.anatomy.surfaces.find((item) => item.id === "test-membrane");
+  assert.deepEqual(surface.anchorJointIds, ["head", "neck", "pelvis"]);
+
+  const undoCountBeforeInvalid = await page.locator("#anatomyUndo").innerText();
+  await page.locator("#anatomySurfaceAnchors").fill("head\\nmissing-joint\\npelvis");
+  await page.locator("#anatomySurfaceSave").click();
+  assert.match(await page.locator("#anatomyStatus").innerText(), /anchor|существующ/i);
+  assert.equal(await page.locator("#anatomyUndo").innerText(), undoCountBeforeInvalid);
+  bundle = await exportBundle();
+  surface = bundle.anatomy.surfaces.find((item) => item.id === "test-membrane");
+  assert.deepEqual(surface.anchorJointIds, ["head", "neck", "pelvis"]);
+
+  await page.locator("#anatomySurfaceRemove").click();
+  bundle = await exportBundle();
+  assert.equal(bundle.anatomy.surfaces.some((item) => item.id === "test-membrane"), false);
+  await page.locator("#anatomyUndo").click();
+  bundle = await exportBundle();
+  assert.equal(bundle.anatomy.surfaces.some((item) => item.id === "test-membrane"), true);
+  assert.equal(validateAnatomyBundle(bundle).valid, true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("anatomy constructor manages only explicit symmetry pairs and rejects overlaps", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  const human = SPECIES.find((item) => item.id === "human");
+  const converted = convertLegacySpecies(human);
+  const emptyPairsBundle = {
+    anatomy: { ...converted.anatomy, symmetryPairs: [] },
+    poses: converted.poses,
+    visualProfiles: converted.visualProfiles,
+  };
+  await page.locator("#anatomyImportFile").setInputFiles({
+    name: "no-symmetry.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(emptyPairsBundle)),
+  });
+  await page.waitForFunction(() => document.querySelector("#anatomyStatus")?.textContent.includes("Загружена анатомия"));
+
+  async function exportBundle() {
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#anatomyExport").click();
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  }
+
+  let bundle = await exportBundle();
+  assert.deepEqual(bundle.anatomy.symmetryPairs, []);
+  await page.locator("#anatomySymmetryA").selectOption("lHip");
+  await page.locator("#anatomySymmetryB").selectOption("rHip");
+  await page.locator("#anatomySymmetryAdd").click();
+  bundle = await exportBundle();
+  assert.deepEqual(bundle.anatomy.symmetryPairs, [{ aJointId: "lHip", bJointId: "rHip" }]);
+
+  await page.locator("#anatomySymmetryA").selectOption("lShoulder");
+  await page.locator("#anatomySymmetryB").selectOption("rShoulder");
+  await page.locator("#anatomySymmetrySave").click();
+  bundle = await exportBundle();
+  assert.deepEqual(bundle.anatomy.symmetryPairs, [{ aJointId: "lShoulder", bJointId: "rShoulder" }]);
+
+  await page.locator("#anatomySymmetryA").selectOption("head");
+  await page.locator("#anatomySymmetryB").selectOption("neck");
+  await page.locator("#anatomySymmetrySave").click();
+  assert.match(await page.locator("#anatomyStatus").innerText(), /симметр|pair|сустав/i);
+  bundle = await exportBundle();
+  assert.deepEqual(bundle.anatomy.symmetryPairs, [{ aJointId: "lShoulder", bJointId: "rShoulder" }]);
+
+  await page.locator("#anatomySymmetryRemove").click();
+  bundle = await exportBundle();
+  assert.deepEqual(bundle.anatomy.symmetryPairs, []);
+  await page.locator("#anatomyUndo").click();
+  bundle = await exportBundle();
+  assert.deepEqual(bundle.anatomy.symmetryPairs, [{ aJointId: "lShoulder", bJointId: "rShoulder" }]);
+  assert.equal(validateAnatomyBundle(bundle).valid, true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
