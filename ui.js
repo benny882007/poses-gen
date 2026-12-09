@@ -57,6 +57,21 @@ const els = {
   anatomyJointSide: document.getElementById("anatomyJointSide"),
   anatomySaveJoint: document.getElementById("anatomySaveJoint"),
   anatomyRemoveJoint: document.getElementById("anatomyRemoveJoint"),
+  anatomySurfaceSelect: document.getElementById("anatomySurfaceSelect"),
+  anatomySurfaceId: document.getElementById("anatomySurfaceId"),
+  anatomySurfaceType: document.getElementById("anatomySurfaceType"),
+  anatomySurfaceAnchors: document.getElementById("anatomySurfaceAnchors"),
+  anatomySurfaceClosed: document.getElementById("anatomySurfaceClosed"),
+  anatomySurfaceProfile: document.getElementById("anatomySurfaceProfile"),
+  anatomySurfaceAdd: document.getElementById("anatomySurfaceAdd"),
+  anatomySurfaceSave: document.getElementById("anatomySurfaceSave"),
+  anatomySurfaceRemove: document.getElementById("anatomySurfaceRemove"),
+  anatomySymmetrySelect: document.getElementById("anatomySymmetrySelect"),
+  anatomySymmetryA: document.getElementById("anatomySymmetryA"),
+  anatomySymmetryB: document.getElementById("anatomySymmetryB"),
+  anatomySymmetryAdd: document.getElementById("anatomySymmetryAdd"),
+  anatomySymmetrySave: document.getElementById("anatomySymmetrySave"),
+  anatomySymmetryRemove: document.getElementById("anatomySymmetryRemove"),
   anatomySegmentSelect: document.getElementById("anatomySegmentSelect"),
   anatomySegmentRole: document.getElementById("anatomySegmentRole"),
   anatomySegmentLength: document.getElementById("anatomySegmentLength"),
@@ -117,6 +132,8 @@ let historyGroupActive = false;
 let anatomyWorkspace = null;
 let anatomySelectedJointId = null;
 let anatomySelectedSegmentId = null;
+let anatomySelectedSurfaceId = null;
+let anatomySelectedSymmetryPairKey = null;
 let pendingAnatomyRemovalId = null;
 
 let canvas = els.canvas;
@@ -643,6 +660,84 @@ function renderAnatomyEditor() {
   els.anatomyRemoveConstraint.disabled = !constraint;
   els.anatomyConstraintContext.dataset.constraintId = constraint?.id ?? "";
 
+  const surfaces = bundle.anatomy.surfaces;
+  if (!surfaces.some((surface) => surface.id === anatomySelectedSurfaceId)) {
+    anatomySelectedSurfaceId = surfaces[0]?.id ?? null;
+  }
+  els.anatomySurfaceSelect.replaceChildren();
+  for (const surface of surfaces) {
+    const option = document.createElement("option");
+    option.value = surface.id;
+    option.textContent = `${surface.id} · ${surface.anchorJointIds.length} anchors`;
+    option.selected = surface.id === anatomySelectedSurfaceId;
+    els.anatomySurfaceSelect.appendChild(option);
+  }
+  const selectedSurface = surfaces.find((surface) => surface.id === anatomySelectedSurfaceId);
+  els.anatomySurfaceId.value = selectedSurface?.id ?? "";
+  els.anatomySurfaceType.value = selectedSurface?.type ?? "polygon";
+  els.anatomySurfaceAnchors.value = selectedSurface?.anchorJointIds.join("\\n") ?? "";
+  els.anatomySurfaceClosed.checked = selectedSurface?.closed ?? true;
+  els.anatomySurfaceProfile.replaceChildren();
+  const noProfile = document.createElement("option");
+  noProfile.value = "";
+  noProfile.textContent = "Без профиля";
+  els.anatomySurfaceProfile.appendChild(noProfile);
+  for (const profile of bundle.visualProfiles.surfaces) {
+    const option = document.createElement("option");
+    option.value = profile.id;
+    option.textContent = profile.id;
+    els.anatomySurfaceProfile.appendChild(option);
+  }
+  els.anatomySurfaceProfile.value = selectedSurface?.visualProfileId ?? "";
+  els.anatomySurfaceId.disabled = Boolean(selectedSurface);
+  els.anatomySurfaceType.disabled = !bundle;
+  els.anatomySurfaceAnchors.disabled = !bundle;
+  els.anatomySurfaceClosed.disabled = !bundle;
+  els.anatomySurfaceProfile.disabled = !bundle;
+  els.anatomySurfaceAdd.disabled = false;
+  els.anatomySurfaceSave.disabled = !selectedSurface;
+  els.anatomySurfaceRemove.disabled = !selectedSurface;
+  els.anatomySurfaceSave.textContent = selectedSurface ? "Сохранить выбранную" : "Сохранить выбранную";
+
+  const symmetryPairs = bundle.anatomy.symmetryPairs;
+  const pairKey = (pair) => JSON.stringify([pair.aJointId, pair.bJointId]);
+  if (!symmetryPairs.some((pair) => pairKey(pair) === anatomySelectedSymmetryPairKey)) {
+    anatomySelectedSymmetryPairKey = symmetryPairs[0] ? pairKey(symmetryPairs[0]) : null;
+  }
+  els.anatomySymmetrySelect.replaceChildren();
+  for (const pair of symmetryPairs) {
+    const option = document.createElement("option");
+    option.value = pairKey(pair);
+    option.textContent = `${pair.aJointId} ↔ ${pair.bJointId}`;
+    option.selected = option.value === anatomySelectedSymmetryPairKey;
+    els.anatomySymmetrySelect.appendChild(option);
+  }
+  const selectedPair = symmetryPairs.find((pair) => pairKey(pair) === anatomySelectedSymmetryPairKey);
+  for (const selectEl of [els.anatomySymmetryA, els.anatomySymmetryB]) {
+    const requested = selectEl.value;
+    selectEl.replaceChildren();
+    for (const joint of joints) {
+      const option = document.createElement("option");
+      option.value = joint.id;
+      option.textContent = `${joint.label} · ${joint.id}`;
+      selectEl.appendChild(option);
+    }
+    if (requested && joints.some((joint) => joint.id === requested)) selectEl.value = requested;
+  }
+  if (selectedPair) {
+    els.anatomySymmetryA.value = selectedPair.aJointId;
+    els.anatomySymmetryB.value = selectedPair.bJointId;
+  } else {
+    if (anatomySelectedJointId) els.anatomySymmetryA.value = anatomySelectedJointId;
+    const otherJoint = joints.find((joint) => joint.id !== els.anatomySymmetryA.value);
+    if (otherJoint && els.anatomySymmetryB.value === els.anatomySymmetryA.value) {
+      els.anatomySymmetryB.value = otherJoint.id;
+    }
+  }
+  els.anatomySymmetryAdd.disabled = joints.length < 2;
+  els.anatomySymmetrySave.disabled = !selectedPair;
+  els.anatomySymmetryRemove.disabled = !selectedPair;
+
   els.anatomyAddButton.disabled = false;
   updateAnatomyHistoryUI();
 }
@@ -666,6 +761,108 @@ function applyAnatomyEdit(operation, successMessage) {
   }
   renderAnatomyEditor();
   return true;
+}
+
+function parseSurfaceAnchors() {
+  return els.anatomySurfaceAnchors.value
+    .split(/\\r?\\n/)
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
+function surfaceDefinitionFromForm(current = {}) {
+  const definition = {
+    ...current,
+    id: current.id ?? els.anatomySurfaceId.value.trim(),
+    type: els.anatomySurfaceType.value,
+    anchorJointIds: parseSurfaceAnchors(),
+    closed: els.anatomySurfaceClosed.checked,
+  };
+  if (els.anatomySurfaceProfile.value) {
+    definition.visualProfileId = els.anatomySurfaceProfile.value;
+  } else {
+    delete definition.visualProfileId;
+  }
+  return definition;
+}
+
+function addAnatomySurface() {
+  const id = els.anatomySurfaceId.value.trim();
+  if (!id) {
+    setAnatomyStatus("Укажи стабильный ID поверхности.", true);
+    return;
+  }
+  anatomySelectedSurfaceId = id;
+  applyAnatomyEdit({
+    type: "add-surface",
+    definition: surfaceDefinitionFromForm({ id }),
+  }, "Поверхность добавлена.");
+}
+
+function saveSelectedAnatomySurface() {
+  const current = anatomyBundle()?.anatomy.surfaces.find((surface) => surface.id === anatomySelectedSurfaceId);
+  if (!current) return;
+  applyAnatomyEdit({
+    type: "update-surface",
+    definitionId: current.id,
+    definition: surfaceDefinitionFromForm(current),
+  }, "Поверхность сохранена.");
+}
+
+function removeSelectedAnatomySurface() {
+  if (!anatomySelectedSurfaceId) return;
+  const id = anatomySelectedSurfaceId;
+  const bundle = anatomyBundle();
+  const index = bundle.anatomy.surfaces.findIndex((surface) => surface.id === id);
+  anatomySelectedSurfaceId = bundle.anatomy.surfaces[index + 1]?.id ??
+    bundle.anatomy.surfaces[index - 1]?.id ?? null;
+  applyAnatomyEdit({
+    type: "remove-surface",
+    definitionId: id,
+  }, "Поверхность удалена. Остальные анатомические данные не изменены.");
+}
+
+function addAnatomySymmetryPair() {
+  applyAnatomyEdit({
+    type: "add-symmetry-pair",
+    definition: {
+      aJointId: els.anatomySymmetryA.value,
+      bJointId: els.anatomySymmetryB.value,
+    },
+  }, "Пара симметрии добавлена.");
+}
+
+function saveSelectedAnatomySymmetryPair() {
+  const bundle = anatomyBundle();
+  const previous = bundle?.anatomy.symmetryPairs.find((pair) =>
+    JSON.stringify([pair.aJointId, pair.bJointId]) === anatomySelectedSymmetryPairKey
+  );
+  if (!previous) return;
+  const definition = {
+    ...previous,
+    aJointId: els.anatomySymmetryA.value,
+    bJointId: els.anatomySymmetryB.value,
+  };
+  anatomySelectedSymmetryPairKey = JSON.stringify([definition.aJointId, definition.bJointId]);
+  applyAnatomyEdit({
+    type: "update-symmetry-pair",
+    previous,
+    definition,
+  }, "Пара симметрии изменена.");
+}
+
+function removeSelectedAnatomySymmetryPair() {
+  const bundle = anatomyBundle();
+  const pair = bundle?.anatomy.symmetryPairs.find((item) =>
+    JSON.stringify([item.aJointId, item.bJointId]) === anatomySelectedSymmetryPairKey
+  );
+  if (!pair) return;
+  anatomySelectedSymmetryPairKey = null;
+  applyAnatomyEdit({
+    type: "remove-symmetry-pair",
+    aJointId: pair.aJointId,
+    bJointId: pair.bJointId,
+  }, "Пара симметрии удалена.");
 }
 
 function saveSelectedAnatomyJoint() {
@@ -1238,6 +1435,20 @@ function attachListeners() {
     renderAnatomyEditor();
   });
   els.anatomySaveSegment.addEventListener("click", saveSelectedAnatomySegment);
+  els.anatomySurfaceSelect.addEventListener("change", (event) => {
+    anatomySelectedSurfaceId = event.target.value || null;
+    renderAnatomyEditor();
+  });
+  els.anatomySurfaceAdd.addEventListener("click", addAnatomySurface);
+  els.anatomySurfaceSave.addEventListener("click", saveSelectedAnatomySurface);
+  els.anatomySurfaceRemove.addEventListener("click", removeSelectedAnatomySurface);
+  els.anatomySymmetrySelect.addEventListener("change", (event) => {
+    anatomySelectedSymmetryPairKey = event.target.value || null;
+    renderAnatomyEditor();
+  });
+  els.anatomySymmetryAdd.addEventListener("click", addAnatomySymmetryPair);
+  els.anatomySymmetrySave.addEventListener("click", saveSelectedAnatomySymmetryPair);
+  els.anatomySymmetryRemove.addEventListener("click", removeSelectedAnatomySymmetryPair);
   els.anatomyReparentAddConstraint.addEventListener("change", () => renderAnatomyEditor());
   els.anatomyReparentButton.addEventListener("click", reparentSelectedAnatomySubtree);
   els.anatomyConstraintType.addEventListener("change", (event) => {
