@@ -223,3 +223,94 @@ test("validator enforces closed constraint reference-frame and bend-direction en
   anatomy.constraints[1].bendDirection = "negative";
   assert.equal(validateAnatomyDefinition(anatomy).valid, true);
 });
+
+
+import { validateAnatomyBundle } from "../anatomy-model.js";
+
+function validBundle() {
+  const anatomy = validAnatomy();
+  return {
+    anatomy,
+    poses: [{
+      id: anatomy.referencePoseId,
+      label: "Reference",
+      anatomyId: anatomy.id,
+      jointPositions: {
+        root: { x: 0.5, y: 0.5, z: 0 },
+        pivot: { x: 0.5, y: 0.4, z: 0 },
+        tip: { x: 0.4, y: 0.3, z: 0 },
+        branch: { x: 0.6, y: 0.3, z: 0 },
+        extension: { x: 0.7, y: 0.4, z: 0, metadata: { retained: true } },
+      },
+    }],
+    visualProfiles: {
+      joints: [{ id: "joint-marker" }],
+      segments: [{ id: "segment-line" }],
+      surfaces: [{ id: "surface-fill" }],
+    },
+  };
+}
+
+test("schema v1 validator rejects unsupported future schema versions", () => {
+  const anatomy = validAnatomy();
+  anatomy.schemaVersion = 2;
+  const result = validateAnatomyDefinition(anatomy);
+  assert.ok(result.errors.some((error) => error.code === "UNSUPPORTED_SCHEMA_VERSION"));
+});
+
+test("validator rejects multiple constraints controlling one outgoing segment", () => {
+  const anatomy = validAnatomy();
+  anatomy.constraints.push({
+    ...anatomy.constraints[0],
+    id: "duplicate-control",
+    minAngle: -5,
+    maxAngle: 5,
+  });
+  const result = validateAnatomyDefinition(anatomy);
+  assert.ok(result.errors.some((error) => error.code === "DUPLICATE_OUTGOING_CONSTRAINT"));
+});
+
+test("bundle validator resolves reference pose and typed visual profile references", () => {
+  const bundle = validBundle();
+  bundle.anatomy.joints[0].visualProfileId = "joint-marker";
+  bundle.anatomy.segments[0].visualProfileId = "segment-line";
+  bundle.anatomy.surfaces[0].visualProfileId = "surface-fill";
+  assert.deepEqual(validateAnatomyBundle(bundle), { valid: true, errors: [] });
+});
+
+test("bundle validator rejects missing reference pose and foreign pose ownership", () => {
+  const bundle = validBundle();
+  bundle.anatomy.referencePoseId = "missing-pose";
+  bundle.poses[0].anatomyId = "another-anatomy";
+  const codes = validateAnatomyBundle(bundle).errors.map((error) => error.code);
+  assert.ok(codes.includes("MISSING_REFERENCE_POSE"));
+  assert.ok(codes.includes("POSE_ANATOMY_MISMATCH"));
+});
+
+test("bundle validator rejects malformed, incomplete and duplicate pose records", () => {
+  const bundle = validBundle();
+  bundle.poses.push(structuredClone(bundle.poses[0]));
+  bundle.poses[0].jointPositions.tip.x = Infinity;
+  bundle.poses[0].jointPositions.extension = { x: 0, y: NaN };
+  const codes = validateAnatomyBundle(bundle).errors.map((error) => error.code);
+  assert.ok(codes.includes("DUPLICATE_POSE_ID"));
+  assert.ok(codes.includes("INVALID_POSE_POINT"));
+  assert.ok(codes.includes("INVALID_EXTRA_POSE_POINT"));
+});
+
+test("bundle validator requires typed profile registries and unique resolvable references", () => {
+  const bundle = validBundle();
+  bundle.anatomy.joints[0].visualProfileId = "segment-line";
+  bundle.visualProfiles.joints.push({ id: "segment-line" });
+  const codes = validateAnatomyBundle(bundle).errors.map((error) => error.code);
+  assert.ok(codes.includes("DUPLICATE_VISUAL_PROFILE_ID"));
+  assert.ok(codes.includes("UNKNOWN_VISUAL_PROFILE"));
+});
+
+test("bundle validator is pure and does not discard extra pose point metadata", () => {
+  const bundle = validBundle();
+  const before = JSON.stringify(bundle);
+  assert.equal(validateAnatomyBundle(bundle).valid, true);
+  assert.equal(JSON.stringify(bundle), before);
+  assert.deepEqual(bundle.poses[0].jointPositions.extension.metadata, { retained: true });
+});
