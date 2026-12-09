@@ -559,12 +559,14 @@ function renderAnatomyEditor() {
       stack.push(...(children.get(current) ?? []));
     }
   }
+  const requestedParentId = els.anatomyReparentParent.value;
   els.anatomyReparentParent.replaceChildren();
   for (const joint of joints) {
     const option = document.createElement("option");
     option.value = joint.id;
     option.textContent = `${joint.label} · ${joint.id}`;
     option.disabled = subtree.has(joint.id) || joint.id === oldParentId;
+    option.selected = joint.id === requestedParentId;
     els.anatomyReparentParent.appendChild(option);
   }
   const eligibleParents = [...els.anatomyReparentParent.options].filter((option) => !option.disabled);
