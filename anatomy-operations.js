@@ -314,6 +314,79 @@ function removeDefinition(bundle, operation, collection, label) {
   return commit(candidate, { [collection]: [cloneValue(removed)] });
 }
 
+
+function getVisualProfileCollection(bundle, operation) {
+  const collection = operation.profileType;
+  if (!["joints", "segments", "surfaces"].includes(collection)) return null;
+  return bundle.visualProfiles[collection];
+}
+
+function addVisualProfile(bundle, operation) {
+  const collection = getVisualProfileCollection(bundle, operation);
+  if (!collection) {
+    return failure(bundle, "INVALID_VISUAL_PROFILE_TYPE", "$.operation.profileType",
+      "Profile type must be joints, segments, or surfaces.");
+  }
+  const definition = operation.definition;
+  if (!isRecord(definition) || typeof definition.id !== "string" || !definition.id.trim()) {
+    return failure(bundle, "INVALID_NEW_VISUAL_PROFILE", "$.operation.definition",
+      "A visual profile with a non-empty ID is required.");
+  }
+  const candidate = cloneValue(bundle);
+  candidate.visualProfiles[operation.profileType].push(cloneValue(definition));
+  return commit(candidate);
+}
+
+function updateVisualProfile(bundle, operation) {
+  const collection = getVisualProfileCollection(bundle, operation);
+  if (!collection) {
+    return failure(bundle, "INVALID_VISUAL_PROFILE_TYPE", "$.operation.profileType",
+      "Profile type must be joints, segments, or surfaces.");
+  }
+  const definition = operation.definition;
+  if (!isRecord(definition) || typeof definition.id !== "string" || !definition.id.trim()) {
+    return failure(bundle, "INVALID_UPDATED_VISUAL_PROFILE", "$.operation.definition",
+      "A replacement visual profile with the existing ID is required.");
+  }
+  const index = collection.findIndex((item) => item.id === operation.definitionId);
+  if (index < 0) {
+    return failure(bundle, "UNKNOWN_VISUAL_PROFILE", "$.operation.definitionId",
+      "Visual profile does not exist in the selected registry.");
+  }
+  if (definition.id !== operation.definitionId) {
+    return failure(bundle, "IMMUTABLE_DEFINITION_ID", "$.operation.definition.id",
+      "Visual profile IDs are stable and cannot be changed by an update.");
+  }
+  const candidate = cloneValue(bundle);
+  candidate.visualProfiles[operation.profileType][index] = cloneValue(definition);
+  return commit(candidate);
+}
+
+function removeVisualProfile(bundle, operation) {
+  const collection = getVisualProfileCollection(bundle, operation);
+  if (!collection) {
+    return failure(bundle, "INVALID_VISUAL_PROFILE_TYPE", "$.operation.profileType",
+      "Profile type must be joints, segments, or surfaces.");
+  }
+  const index = collection.findIndex((item) => item.id === operation.definitionId);
+  if (index < 0) {
+    return failure(bundle, "UNKNOWN_VISUAL_PROFILE", "$.operation.definitionId",
+      "Visual profile does not exist in the selected registry.");
+  }
+  const references = {
+    joints: bundle.anatomy.joints,
+    segments: bundle.anatomy.segments,
+    surfaces: bundle.anatomy.surfaces,
+  }[operation.profileType];
+  if (references.some((item) => item.visualProfileId === operation.definitionId)) {
+    return failure(bundle, "VISUAL_PROFILE_IN_USE", "$.operation.definitionId",
+      "A visual profile cannot be removed while anatomy definitions reference it.");
+  }
+  const candidate = cloneValue(bundle);
+  const [removed] = candidate.visualProfiles[operation.profileType].splice(index, 1);
+  return commit(candidate, { visualProfiles: { [operation.profileType]: [cloneValue(removed)] } });
+}
+
 function renameJoint(bundle, operation) {
   if (typeof operation.label !== "string" || !operation.label.trim()) {
     return failure(bundle, "INVALID_JOINT_LABEL", "$.operation.label", "Joint label must be a non-empty string.");
@@ -341,6 +414,9 @@ function renameJoint(bundle, operation) {
  * - { type: "remove-constraint", definitionId }
  * - { type: "add|update-surface", definition }
  * - { type: "remove-surface", definitionId }
+ * - { type: "add-visual-profile", profileType, definition }
+ * - { type: "update-visual-profile", profileType, definitionId, definition }
+ * - { type: "remove-visual-profile", profileType, definitionId }
  */
 export function applyAnatomyOperation(bundle, operation) {
   const initialValidation = validateAnatomyBundle(bundle);
@@ -378,6 +454,15 @@ export function applyAnatomyOperation(bundle, operation) {
       break;
     case "remove-surface":
       result = removeDefinition(snapshot, operation, "surfaces", "surface");
+      break;
+    case "add-visual-profile":
+      result = addVisualProfile(snapshot, operation);
+      break;
+    case "update-visual-profile":
+      result = updateVisualProfile(snapshot, operation);
+      break;
+    case "remove-visual-profile":
+      result = removeVisualProfile(snapshot, operation);
       break;
     case "rename-joint":
       result = renameJoint(snapshot, operation);
