@@ -114,12 +114,13 @@ export function tryDragAnatomyJoint(
   if (!validation.valid) {
     return rejected("invalid-anatomy", "AnatomyDefinition failed structural validation", validation.errors);
   }
-  if (!isRecord(referencePose) || referencePose.id !== anatomy.referencePoseId ||
-      referencePose.anatomyId !== anatomy.id) {
-    return rejected("invalid-reference-pose", "reference pose ID and anatomyId must match AnatomyDefinition");
+  if (!isRecord(referencePose) || typeof referencePose.id !== "string" ||
+      !referencePose.id || referencePose.anatomyId !== anatomy.id) {
+    return rejected("invalid-reference-pose", "reference pose must have an ID and belong to this anatomy");
   }
-  if (!isRecord(currentPose) || currentPose.anatomyId !== anatomy.id) {
-    return rejected("invalid-current-pose", "current pose anatomyId must match AnatomyDefinition");
+  if (!isRecord(currentPose) || typeof currentPose.id !== "string" ||
+      !currentPose.id || currentPose.anatomyId !== anatomy.id) {
+    return rejected("invalid-current-pose", "current pose must have an ID and belong to this anatomy");
   }
 
   const referencePoints = referencePose.jointPositions;
