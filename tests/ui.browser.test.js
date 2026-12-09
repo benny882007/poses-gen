@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { SPECIES } from "../model-data.js";
 import { nearest, projectJoint, rotatePose3D } from "../model-lib.js";
 import { validateAnatomyBundle } from "../anatomy-model.js";
+import { convertLegacySpecies } from "../legacy-anatomy-converter.js";
 
 let server;
 let browser;
@@ -845,6 +846,100 @@ test("anatomy constructor exports a validated bundle including edits and all pre
     { x: 0.62, y: 0.24, z: 0.08 },
   ]);
   assert.equal(validateAnatomyBundle(bundle).valid, true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+
+test("anatomy constructor imports a validated bundle and replaces only its own workspace", async () => {
+  const { page, errors } = await newPage();
+  const dragon = SPECIES.find((item) => item.id === "dragon");
+  const converted = convertLegacySpecies(dragon);
+  assert.equal(converted.valid, true);
+  const importedBundle = {
+    anatomy: converted.anatomy,
+    poses: converted.poses,
+    visualProfiles: converted.visualProfiles,
+  };
+
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  await page.locator("#anatomyAddId").fill("temporaryHumanJoint");
+  await page.locator("#anatomyAddLabel").fill("Temporary human joint");
+  await page.locator("#anatomyAddParent").selectOption("head");
+  await page.locator("#anatomyAddX").fill("0.6");
+  await page.locator("#anatomyAddY").fill("0.2");
+  await page.locator("#anatomyAddZ").fill("0");
+  await page.locator("#anatomyAddButton").click();
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+
+  await page.locator("#anatomyImportFile").setInputFiles({
+    name: "dragon-bundle.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(importedBundle)),
+  });
+  await page.waitForFunction(() => document.querySelector("#anatomyStatus")?.textContent.includes("Загружена анатомия"));
+
+  assert.equal(await page.locator("#anatomyJointSelect option").filter({ hasText: "temporaryHumanJoint" }).count(), 0);
+  assert.ok(await page.locator("#anatomyJointSelect option").count() > 20);
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), false);
+  assert.equal(await page.locator("#anatomyRedo").isEnabled(), false);
+  assert.equal(await page.locator("#speciesBtns button.active").innerText(), "Человек");
+  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")))).speciesId, "human");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#anatomyExport").click();
+  const download = await downloadPromise;
+  assert.equal(download.suggestedFilename(), "dragon_anatomy-bundle.json");
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const exported = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  assert.equal(exported.anatomy.id, "dragon");
+  assert.equal(validateAnatomyBundle(exported).valid, true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test("invalid AnatomyBundle imports preserve the current workspace and its undo history", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  await page.locator("#anatomyJointSelect").selectOption("head");
+  await page.locator("#anatomyJointLabel").fill("Unsaved current edit");
+  await page.locator("#anatomySaveJoint").click();
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+
+  const fileInput = page.locator("#anatomyImportFile");
+  await fileInput.setInputFiles({
+    name: "broken.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{ invalid json"),
+  });
+  await page.waitForFunction(() => document.querySelector("#anatomyStatus")?.textContent.includes("Не удалось импортировать"));
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Unsaved current edit");
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+
+  const human = SPECIES.find((item) => item.id === "human");
+  const converted = convertLegacySpecies(human);
+  const invalidBundle = {
+    anatomy: { ...converted.anatomy, schemaVersion: 999 },
+    poses: converted.poses,
+    visualProfiles: converted.visualProfiles,
+  };
+  await fileInput.setInputFiles({
+    name: "unsupported-schema.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(invalidBundle)),
+  });
+  await page.waitForFunction(() => document.querySelector("#anatomyStatus")?.textContent.includes("Импорт отклонён"));
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Unsaved current edit");
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+
+  await page.locator("#anatomyUndo").click();
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Голова");
   assert.deepEqual(errors, []);
   await page.close();
 });
