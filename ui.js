@@ -100,6 +100,8 @@ const els = {
   anatomyAddZ: document.getElementById("anatomyAddZ"),
   anatomyAddButton: document.getElementById("anatomyAddButton"),
   anatomyStatus: document.getElementById("anatomyStatus"),
+  anatomyPreview: document.getElementById("anatomyPreview"),
+  anatomyPreviewInfo: document.getElementById("anatomyPreviewInfo"),
   anatomyExport: document.getElementById("anatomyExport"),
   anatomyImportFile: document.getElementById("anatomyImportFile"),
 };
@@ -529,12 +531,93 @@ function updateAnatomyHistoryUI() {
     : "↷ Повторить";
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function svgNode(name, attributes = {}) {
+  const node = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  return node;
+}
+
+function renderAnatomyPreview(bundle) {
+  const svg = els.anatomyPreview;
+  if (!svg || !els.anatomyPreviewInfo) return;
+  svg.replaceChildren();
+  if (!bundle) {
+    els.anatomyPreviewInfo.textContent = "Предпросмотр недоступен: рабочая анатомия не подготовлена.";
+    return;
+  }
+  const referencePose = bundle.poses.find((pose) => pose.id === bundle.anatomy.referencePoseId);
+  if (!referencePose) {
+    els.anatomyPreviewInfo.textContent = "Опорная поза не найдена.";
+    return;
+  }
+  els.anatomyPreviewInfo.textContent =
+    `Опорная поза: ${referencePose.label}. Показана XY-проекция; координата Z не отображается.`;
+
+  const group = svgNode("g", { transform: "translate(0 1) scale(1 -1)" });
+  for (const surface of bundle.anatomy.surfaces) {
+    const points = surface.anchorJointIds.map((jointId) => {
+      const point = referencePose.jointPositions[jointId];
+      return `${point.x},${point.y}`;
+    }).join(" ");
+    const shape = svgNode(surface.closed ? "polygon" : "polyline", {
+      points,
+      "data-surface-id": surface.id,
+      "data-anchor-order": surface.anchorJointIds.join("|"),
+      fill: surface.closed ? "rgba(124,92,255,0.16)" : "none",
+      stroke: "#9a82ff",
+      "stroke-width": "0.004",
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round",
+    });
+    const title = svgNode("title");
+    title.textContent = `${surface.id}: ${surface.anchorJointIds.join(" → ")}`;
+    shape.appendChild(title);
+    group.appendChild(shape);
+  }
+
+  for (const segment of bundle.anatomy.segments) {
+    const from = referencePose.jointPositions[segment.fromJointId];
+    const to = referencePose.jointPositions[segment.toJointId];
+    group.appendChild(svgNode("line", {
+      x1: from.x, y1: from.y, x2: to.x, y2: to.y,
+      "data-segment-id": segment.id,
+      stroke: "#9ba3b4",
+      "stroke-width": "0.004",
+      "stroke-linecap": "round",
+    }));
+  }
+
+  const rootId = bundle.anatomy.joints.find((joint) =>
+    !bundle.anatomy.segments.some((segment) => segment.toJointId === joint.id)
+  )?.id;
+  for (const joint of bundle.anatomy.joints) {
+    const point = referencePose.jointPositions[joint.id];
+    const circle = svgNode("circle", {
+      cx: point.x,
+      cy: point.y,
+      r: joint.id === rootId ? "0.012" : "0.008",
+      "data-joint-id": joint.id,
+      fill: joint.id === rootId ? "#f0d78a" : "#f0f0f2",
+      stroke: "#282832",
+      "stroke-width": "0.003",
+    });
+    const title = svgNode("title");
+    title.textContent = `${joint.label} · ${joint.id}`;
+    circle.appendChild(title);
+    group.appendChild(circle);
+  }
+  svg.appendChild(group);
+}
+
 function renderAnatomyEditor() {
   const bundle = anatomyBundle();
   const select = els.anatomyJointSelect;
   if (!select) return;
   select.replaceChildren();
   if (!bundle) {
+    renderAnatomyPreview(null);
     select.disabled = true;
     els.anatomySaveJoint.disabled = true;
     els.anatomyRemoveJoint.disabled = true;
@@ -744,6 +827,7 @@ function renderAnatomyEditor() {
   els.anatomySymmetryRemove.disabled = !selectedPair;
 
   els.anatomyAddButton.disabled = false;
+  renderAnatomyPreview(bundle);
   updateAnatomyHistoryUI();
 }
 
