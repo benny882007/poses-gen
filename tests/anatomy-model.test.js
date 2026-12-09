@@ -269,6 +269,8 @@ test("free and fixed constraints accept only ranges implemented by the solver", 
   assert.ok(validateAnatomyDefinition(anatomy).errors.some(
     (error) => error.code === "INVALID_CONSTRAINT_RANGE",
   ));
+  delete free.minAngle;
+  delete free.maxAngle;
 
   const fixed = anatomy.constraints[1];
   fixed.type = "fixed";
