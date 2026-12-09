@@ -42,8 +42,8 @@ export function validateAnatomyDefinition(anatomy) {
   if (!isNonEmptyString(anatomy.label)) {
     add("INVALID_LABEL", "$.label", "Expected a non-empty label.");
   }
-  if (!Number.isInteger(anatomy.schemaVersion) || anatomy.schemaVersion < 1) {
-    add("INVALID_SCHEMA_VERSION", "$.schemaVersion", "Expected a positive integer schema version.");
+  if (anatomy.schemaVersion !== 1) {
+    add("UNSUPPORTED_SCHEMA_VERSION", "$.schemaVersion", "This validator supports AnatomyDefinition schemaVersion 1 only.");
   }
   if (!isNonEmptyString(anatomy.referencePoseId)) {
     add("INVALID_REFERENCE_POSE_ID", "$.referencePoseId", "Expected a non-empty ID for the neutral reference pose.");
@@ -203,12 +203,20 @@ export function validateAnatomyDefinition(anatomy) {
     }
   }
 
+  const constrainedOutgoingSegments = new Set();
   for (let i = 0; i < constraints.length; i += 1) {
     const constraint = constraints[i];
     const path = "$.constraints[" + i + "]";
     const id = requireId(constraint, path);
     registerId(id, path, "constraints", new Map());
     if (!isRecord(constraint)) continue;
+    if (isNonEmptyString(constraint.outgoingSegmentId)) {
+      if (constrainedOutgoingSegments.has(constraint.outgoingSegmentId)) {
+        add("DUPLICATE_OUTGOING_CONSTRAINT", path + ".outgoingSegmentId",
+          "Only one constraint may control an outgoing segment.");
+      }
+      constrainedOutgoingSegments.add(constraint.outgoingSegmentId);
+    }
     if (!isNonEmptyString(constraint.pivotJointId) || !jointById.has(constraint.pivotJointId)) {
       add("UNKNOWN_CONSTRAINT_PIVOT", path + ".pivotJointId", "Constraint pivot must reference an existing joint.");
     }
@@ -315,6 +323,127 @@ export function validateAnatomyDefinition(anatomy) {
         pairedJoints.add(jointId);
       }
     }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Validate an anatomy bundle and its cross-document references.
+ * Visual profile payload fields are intentionally opaque until the renderer
+ * contract is versioned; this validates registry shape, IDs and typed references.
+ *
+ * @param {{ anatomy: object, poses: object[], visualProfiles: object }} bundle
+ * @returns {{ valid: boolean, errors: Array<{ code: string, path: string, message: string }> }}
+ */
+export function validateAnatomyBundle(bundle) {
+  const errors = [];
+  const add = (code, path, message) => errors.push({ code, path, message });
+  if (!isRecord(bundle)) {
+    return {
+      valid: false,
+      errors: [{ code: "INVALID_BUNDLE", path: "$", message: "Expected an anatomy bundle object." }],
+    };
+  }
+
+  const anatomyResult = validateAnatomyDefinition(bundle.anatomy);
+  for (const error of anatomyResult.errors) errors.push({ ...error, path: "$.anatomy" + error.path.slice(1) });
+  if (!anatomyResult.valid) return { valid: false, errors };
+
+  const anatomy = bundle.anatomy;
+  if (!Array.isArray(bundle.poses) || bundle.poses.length === 0) {
+    add("INVALID_POSE_COLLECTION", "$.poses", "Bundle must contain at least one pose.");
+  }
+  const poses = Array.isArray(bundle.poses) ? bundle.poses : [];
+  const poseById = new Map();
+  for (let index = 0; index < poses.length; index += 1) {
+    const pose = poses[index];
+    const path = "$.poses[" + index + "]";
+    if (!isRecord(pose)) {
+      add("INVALID_POSE", path, "Pose must be an object.");
+      continue;
+    }
+    if (!isNonEmptyString(pose.id)) {
+      add("INVALID_POSE_ID", path + ".id", "Pose ID must be a non-empty string.");
+    } else if (poseById.has(pose.id)) {
+      add("DUPLICATE_POSE_ID", path + ".id", "Pose IDs must be unique within a bundle.");
+    } else {
+      poseById.set(pose.id, pose);
+    }
+    if (!isNonEmptyString(pose.label)) {
+      add("INVALID_POSE_LABEL", path + ".label", "Pose label must be a non-empty string.");
+    }
+    if (pose.anatomyId !== anatomy.id) {
+      add("POSE_ANATOMY_MISMATCH", path + ".anatomyId", "Pose must belong to the bundle anatomy.");
+    }
+    if (!isRecord(pose.jointPositions)) {
+      add("INVALID_POSE_POSITIONS", path + ".jointPositions", "Pose jointPositions must be an object.");
+      continue;
+    }
+    for (const joint of anatomy.joints) {
+      const point = pose.jointPositions[joint.id];
+      if (!isRecord(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+          (point.z !== undefined && !Number.isFinite(point.z))) {
+        add("INVALID_POSE_POINT", path + ".jointPositions." + joint.id,
+          "Every anatomy joint requires finite x/y and optional finite z coordinates.");
+      }
+    }
+    for (const [jointId, point] of Object.entries(pose.jointPositions)) {
+      if (anatomy.joints.some((joint) => joint.id === jointId)) continue;
+      if (!isRecord(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+          (point.z !== undefined && !Number.isFinite(point.z))) {
+        add("INVALID_EXTRA_POSE_POINT", path + ".jointPositions." + jointId,
+          "Additional pose points must have finite x/y and optional finite z coordinates.");
+      }
+    }
+  }
+  if (isNonEmptyString(anatomy.referencePoseId) && !poseById.has(anatomy.referencePoseId)) {
+    add("MISSING_REFERENCE_POSE", "$.anatomy.referencePoseId",
+      "referencePoseId must resolve to a pose in this bundle.");
+  }
+
+  const registries = bundle.visualProfiles;
+  if (!isRecord(registries)) {
+    add("INVALID_VISUAL_REGISTRIES", "$.visualProfiles", "visualProfiles must contain typed profile registries.");
+  }
+  const profileCollections = ["joints", "segments", "surfaces"];
+  const profileIds = Object.fromEntries(profileCollections.map((key) => [key, new Set()]));
+  const globalProfileIds = new Set();
+  for (const collection of profileCollections) {
+    const path = "$.visualProfiles." + collection;
+    if (!isRecord(registries) || !Array.isArray(registries[collection])) {
+      add("INVALID_VISUAL_REGISTRY", path, "Visual profile registry must be an array.");
+      continue;
+    }
+    for (let index = 0; index < registries[collection].length; index += 1) {
+      const profile = registries[collection][index];
+      const profilePath = path + "[" + index + "]";
+      if (!isRecord(profile) || !isNonEmptyString(profile.id)) {
+        add("INVALID_VISUAL_PROFILE", profilePath, "Visual profile must have a non-empty ID.");
+        continue;
+      }
+      if (profileIds[collection].has(profile.id) || globalProfileIds.has(profile.id)) {
+        add("DUPLICATE_VISUAL_PROFILE_ID", profilePath + ".id",
+          "Visual profile IDs must be unique across all registries.");
+      }
+      profileIds[collection].add(profile.id);
+      globalProfileIds.add(profile.id);
+    }
+  }
+
+  const referenceSets = [
+    ["joints", anatomy.joints, "$.anatomy.joints"],
+    ["segments", anatomy.segments, "$.anatomy.segments"],
+    ["surfaces", anatomy.surfaces, "$.anatomy.surfaces"],
+  ];
+  for (const [collection, definitions, path] of referenceSets) {
+    definitions.forEach((definition, index) => {
+      if (definition.visualProfileId !== undefined &&
+          !profileIds[collection].has(definition.visualProfileId)) {
+        add("UNKNOWN_VISUAL_PROFILE", path + "[" + index + "].visualProfileId",
+          "Visual profile reference must resolve in the matching registry.");
+      }
+    });
   }
 
   return { valid: errors.length === 0, errors };
