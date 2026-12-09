@@ -907,3 +907,10 @@ tryDragAnatomyJoint(anatomy, referencePose, currentPose, jointId, targetX, targe
 Удаление разрешено только для профиля, на который не ссылаются joints/segments/surfaces соответствующего типа. Если ссылка существует, операция возвращает `VISUAL_PROFILE_IN_USE` и исходный bundle. Неизвестный тип registry, дублирующий ID или невалидный результат также отклоняются. Успешное удаление возвращает профиль в `removed.visualProfiles[profileType]`.
 
 Таким образом, CRUD операции не оставляют висячих ссылок и не пытаются автоматически переназначить профиль. Переназначение visualProfileId должно быть отдельным явным изменением соответствующего anatomy definition в рабочей транзакции.
+
+### 19.3 Обновление joint и segment definitions
+
+- `update-joint` заменяет полное определение существующего joint, сохраняя его ID. Это позволяет редактировать label, role, side, landmark и `visualProfileId`; все ограничения и ссылки bundle проверяются после изменения.
+- `update-segment` заменяет полное определение segment с тем же ID и неизменными `fromJointId/toJointId`. Разрешено менять role, length и `visualProfileId`, но не топологию. Перенос endpoint выполняется только через `reparent-subtree`, чтобы constraints зависимых ветвей были перенаправлены согласованно.
+
+Обе операции отклоняют смену ID, неизвестные ссылки и нарушения валидатора без изменения исходного bundle. Вместе с CRUD visual profiles они позволяют назначать и менять визуальные профили без прямой мутации AnatomyBundle.
