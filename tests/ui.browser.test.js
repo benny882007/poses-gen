@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { chromium } from "playwright";
 import { SPECIES } from "../model-data.js";
 import { nearest, projectJoint, rotatePose3D } from "../model-lib.js";
+import { validateAnatomyBundle } from "../anatomy-model.js";
 
 let server;
 let browser;
@@ -809,6 +810,41 @@ test("anatomy constructor workspace resets when species changes", async () => {
   await page.locator("#speciesBtns button").filter({ hasText: dragon.label }).click();
   assert.equal(await page.locator("#anatomyJointSelect option").filter({ hasText: "humanOnlyExtra" }).count(), 0);
   assert.ok(await page.locator("#anatomyJointSelect option").count() > 20);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+
+test("anatomy constructor exports a validated bundle including edits and all presets", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor summary").click();
+
+  await page.locator("#anatomyAddId").fill("exportedAppendage");
+  await page.locator("#anatomyAddLabel").fill("Exported appendage");
+  await page.locator("#anatomyAddParent").selectOption("head");
+  await page.locator("#anatomyAddX").fill("0.62");
+  await page.locator("#anatomyAddY").fill("0.24");
+  await page.locator("#anatomyAddZ").fill("0.08");
+  await page.locator("#anatomyAddButton").click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#anatomyExport").click();
+  const download = await downloadPromise;
+  assert.match(download.suggestedFilename(), /human_anatomy-bundle\.json$/);
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const bundle = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+
+  assert.equal(bundle.anatomy.id, "human");
+  assert.equal(bundle.poses.length, SPECIES.find((item) => item.id === "human").presets.length);
+  assert.ok(bundle.anatomy.joints.some((joint) => joint.id === "exportedAppendage"));
+  assert.deepEqual(bundle.poses.map((pose) => pose.jointPositions.exportedAppendage), [
+    { x: 0.62, y: 0.24, z: 0.08 },
+    { x: 0.62, y: 0.24, z: 0.08 },
+  ]);
+  assert.equal(validateAnatomyBundle(bundle).valid, true);
   assert.deepEqual(errors, []);
   await page.close();
 });
