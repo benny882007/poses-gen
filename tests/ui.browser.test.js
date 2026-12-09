@@ -191,6 +191,38 @@ test("malformed and non-object localStorage values do not break startup", async 
   }
 });
 
+test("invalid saved pose keeps the initial species while restoring independent settings", async () => {
+  const { page, errors } = await newPage();
+  const saved = {
+    speciesId: "dragon",
+    presetId: "fly",
+    pose: null,
+    sizeId: "512x768",
+    limits: false,
+    mannequin: false,
+    labels: true,
+    rotX: 90,
+    rotY: 45,
+    rotZ: -30,
+  };
+  await page.addInitScript((value) => {
+    localStorage.setItem("pose-studio-v2", JSON.stringify(value));
+  }, saved);
+  await page.goto(baseUrl);
+
+  assert.equal(await page.locator("#speciesBtns button.active").innerText(), "Человек");
+  assert.equal(await page.locator("#sizeSelect").inputValue(), "512x768");
+  assert.equal(await page.locator("#chkLimits").isChecked(), false);
+  assert.equal(await page.locator("#chkMannequin").isChecked(), false);
+  assert.equal(await page.locator("#chkLabels").isChecked(), true);
+  assert.equal(await page.locator("#rotXSlider").inputValue(), "0");
+  assert.equal(await page.locator("#rotYSlider").inputValue(), "0");
+  assert.equal(await page.locator("#rotZSlider").inputValue(), "0");
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2"))), saved);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("failed localStorage writes show a persistent warning without blocking editing", async () => {
   const { page, errors } = await newPage();
   await page.addInitScript(() => {
