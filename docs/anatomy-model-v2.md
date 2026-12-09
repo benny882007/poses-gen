@@ -605,6 +605,11 @@ tryDragJoint(species, poseMap, jointId, targetX, targetY, limits, restAngles, op
     segments: SegmentVisualProfile[],
     surfaces: SurfaceVisualProfile[]
   },
+  legacyExtras: {
+    species: object,
+    joints: Record<jointId, object>,
+    presets: Record<presetId, object>
+  },
   warnings: []
 }
 ```
@@ -663,7 +668,20 @@ Legacy `kind/thick` используются не только для сегме
 - Отражение координат по X остаётся отдельной операцией и не кодируется в паре.
 - Никакие пары не выводятся из `near/far`, порядка массива или анатомической догадки.
 
-### 15.6 Проверки до подключения к runtime
+### 15.6 Сохранение неописанных legacy-полей
+
+Конвертер отделяет данные, которые уже перенесены в AnatomyDefinition/VisualDefinition/PoseDefinition, от полей legacy-объектов, для которых пока нет целевого семантического поля:
+
+- Неизвестные свойства верхнего объекта species сохраняются в `legacyExtras.species`.
+- Неизвестные свойства каждого joint сохраняются в `legacyExtras.joints[jointId]`; свойства, уже отображённые в новой схеме (ID, label, parent topology, flex/hyperext/bendSign, kind/thick), повторно туда не копируются.
+- Неизвестные свойства каждого preset сохраняются в `legacyExtras.presets[presetId]`; `id`, `label` и `pose` переносятся отдельно.
+- Все свойства записей точек позы, включая дополнительные metadata у известных и неизвестных joint IDs, копируются глубоко в `PoseDefinition.jointPositions`.
+- Снимки extras не разделяют вложенные mutable-объекты с исходным species. Изменение результата конвертации не меняет входные данные.
+- `legacyExtras` — непрозрачный compatibility payload, не читается solver/renderer и не становится частью AnatomyDefinition. При будущей миграции каждое поле можно явно перенести в целевую схему; удалять extras можно только отдельным версионированным решением.
+
+Это сохраняет неизвестные поля без загрязнения новой анатомической модели и не означает, что конвертер уже умеет выполнять обратное преобразование в legacy species.
+
+### 15.7 Проверки до подключения к runtime
 
 Конвертер должен пройти:
 1. Все восемь species и все девять существующих presets.
@@ -673,7 +691,7 @@ Legacy `kind/thick` используются не только для сегме
 5. Сохранение parent topology через сегменты и сохранение порядка membrane anchors.
 6. Точное сравнение migrated constraints с legacy flex/hyperext/bendSign и вычислением neutral angles, включая точные ±180°, переходы через wrap boundary, нулевые пределы и пределы больше 180°.
 7. Проверку symmetry pairs по результату фактического `flipPose()`, а не только по количеству пар.
-8. Проверку сохранения корректных дополнительных pose points, отсутствующих в текущем списке joints, и отказа на некорректных дополнительных точках.
+8. Проверку сохранения корректных дополнительных pose points, включая metadata известных и неизвестных joint IDs, отказа на некорректных дополнительных точках и глубокого сохранения неизвестных полей species/joint/preset в legacyExtras.
 9. Проверку отсутствия мутации исходного species и его preset.
 10. Отдельные golden/characterization tests на визуальные параметры для mannequin и обычного режима.
 11. Проверка чистоты конвертера: он не мутирует legacy species/presets и не меняет результат legacy JSON export. Конвертер не обращается к localStorage; сохранение неизвестных дополнительных joint IDs в localStorage проверяется отдельным browser-тестом UI (нормализация, редактирование, reload).
