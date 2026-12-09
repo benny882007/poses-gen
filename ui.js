@@ -1,6 +1,8 @@
 /* ========== UI — приложение Pose Studio (vanilla JS) ========== */
 import { SPECIES, speciesById, clonePose, KIND_COLOR } from "./model-data.js";
 import { createHistory } from "./history.js";
+import { convertLegacySpecies } from "./legacy-anatomy-converter.js";
+import { createAnatomyWorkspace } from "./anatomy-workspace.js";
 import {
   restLengths,
   flipPose,
@@ -48,6 +50,22 @@ const els = {
   stage: document.getElementById("stage"),
   btnUndo: document.getElementById("btnUndo"),
   btnRedo: document.getElementById("btnRedo"),
+  anatomyJointSelect: document.getElementById("anatomyJointSelect"),
+  anatomyJointLabel: document.getElementById("anatomyJointLabel"),
+  anatomyJointRole: document.getElementById("anatomyJointRole"),
+  anatomyJointSide: document.getElementById("anatomyJointSide"),
+  anatomySaveJoint: document.getElementById("anatomySaveJoint"),
+  anatomyRemoveJoint: document.getElementById("anatomyRemoveJoint"),
+  anatomyUndo: document.getElementById("anatomyUndo"),
+  anatomyRedo: document.getElementById("anatomyRedo"),
+  anatomyAddId: document.getElementById("anatomyAddId"),
+  anatomyAddLabel: document.getElementById("anatomyAddLabel"),
+  anatomyAddParent: document.getElementById("anatomyAddParent"),
+  anatomyAddX: document.getElementById("anatomyAddX"),
+  anatomyAddY: document.getElementById("anatomyAddY"),
+  anatomyAddZ: document.getElementById("anatomyAddZ"),
+  anatomyAddButton: document.getElementById("anatomyAddButton"),
+  anatomyStatus: document.getElementById("anatomyStatus"),
 };
 
 // ---------- State ----------
@@ -75,6 +93,8 @@ let dragRestAngles = null;
 let dragChanged = false;
 let editorHistory = null;
 let historyGroupActive = false;
+let anatomyWorkspace = null;
+let anatomySelectedJointId = null;
 
 let canvas = els.canvas;
 let ctx = canvas.getContext("2d");
@@ -84,6 +104,7 @@ let wrapRef = els.stage;
 function init() {
   loadStored();
   resetEditorHistory();
+  resetAnatomyWorkspace();
   renderSpecies();
   renderPresets();
   updateSizeSelect();
@@ -393,6 +414,7 @@ function loadSpecies(id) {
   lengths = restLengths(spec, preset.pose);
   setStatus(spec.blurb);
   active = null;
+  resetAnatomyWorkspace();
   renderSpecies();
   renderPresets();
   updateRotationUI();
@@ -419,6 +441,208 @@ function loadPreset(id) {
   saveStored();
   paint();
   recordEditorHistory();
+}
+
+
+function resetAnatomyWorkspace() {
+  const converted = convertLegacySpecies(species);
+  if (!converted.valid) {
+    anatomyWorkspace = null;
+    anatomySelectedJointId = null;
+    if (els.anatomyStatus) {
+      els.anatomyStatus.textContent = "Не удалось подготовить анатомию: " +
+        converted.errors.map((error) => error.message).join("; ");
+    }
+    renderAnatomyEditor();
+    return;
+  }
+  anatomyWorkspace = createAnatomyWorkspace({
+    anatomy: converted.anatomy,
+    poses: converted.poses,
+    visualProfiles: converted.visualProfiles,
+  });
+  anatomySelectedJointId = converted.anatomy.joints[0]?.id ?? null;
+  renderAnatomyEditor();
+}
+
+function anatomyBundle() {
+  return anatomyWorkspace?.getBundle() ?? null;
+}
+
+function anatomyJointParent(bundle, jointId) {
+  return bundle?.anatomy.segments.find((segment) => segment.toJointId === jointId)?.fromJointId ?? null;
+}
+
+function updateAnatomyHistoryUI() {
+  if (!anatomyWorkspace) {
+    els.anatomyUndo.disabled = true;
+    els.anatomyRedo.disabled = true;
+    return;
+  }
+  els.anatomyUndo.disabled = !anatomyWorkspace.canUndo;
+  els.anatomyRedo.disabled = !anatomyWorkspace.canRedo;
+  els.anatomyUndo.textContent = anatomyWorkspace.canUndo
+    ? `↶ Отменить (${anatomyWorkspace.undoCount})`
+    : "↶ Отменить";
+  els.anatomyRedo.textContent = anatomyWorkspace.canRedo
+    ? `↷ Повторить (${anatomyWorkspace.redoCount})`
+    : "↷ Повторить";
+}
+
+function renderAnatomyEditor() {
+  const bundle = anatomyBundle();
+  const select = els.anatomyJointSelect;
+  if (!select) return;
+  select.replaceChildren();
+  if (!bundle) {
+    select.disabled = true;
+    els.anatomySaveJoint.disabled = true;
+    els.anatomyRemoveJoint.disabled = true;
+    els.anatomyAddButton.disabled = true;
+    updateAnatomyHistoryUI();
+    return;
+  }
+
+  select.disabled = false;
+  const joints = bundle.anatomy.joints;
+  if (!joints.some((joint) => joint.id === anatomySelectedJointId)) {
+    anatomySelectedJointId = joints[0]?.id ?? null;
+  }
+  for (const joint of joints) {
+    const option = document.createElement("option");
+    const parentId = anatomyJointParent(bundle, joint.id);
+    option.value = joint.id;
+    option.textContent = parentId
+      ? `${joint.label} · ${joint.id} ← ${parentId}`
+      : `${joint.label} · ${joint.id} (корень)`;
+    option.selected = joint.id === anatomySelectedJointId;
+    select.appendChild(option);
+  }
+  const selected = joints.find((joint) => joint.id === anatomySelectedJointId);
+  els.anatomyJointLabel.value = selected?.label ?? "";
+  els.anatomyJointRole.value = selected?.role ?? "";
+  els.anatomyJointSide.value = selected?.side ?? "center";
+  els.anatomySaveJoint.disabled = !selected;
+  els.anatomyRemoveJoint.disabled = !selected || !anatomyJointParent(bundle, selected.id);
+
+  els.anatomyAddParent.replaceChildren();
+  for (const joint of joints) {
+    const option = document.createElement("option");
+    option.value = joint.id;
+    option.textContent = `${joint.label} · ${joint.id}`;
+    els.anatomyAddParent.appendChild(option);
+  }
+  if (anatomySelectedJointId) els.anatomyAddParent.value = anatomySelectedJointId;
+  els.anatomyAddButton.disabled = false;
+  updateAnatomyHistoryUI();
+}
+
+function setAnatomyStatus(message, isError = false) {
+  els.anatomyStatus.textContent = message;
+  els.anatomyStatus.dataset.state = isError ? "error" : "ok";
+}
+
+function applyAnatomyEdit(operation, successMessage) {
+  if (!anatomyWorkspace) return false;
+  const result = anatomyWorkspace.apply(operation);
+  if (!result.valid) {
+    setAnatomyStatus(result.errors.map((error) => error.message).join(" "), true);
+    return false;
+  }
+  if (result.recorded) {
+    setAnatomyStatus(successMessage);
+  } else {
+    setAnatomyStatus("Изменений нет.");
+  }
+  renderAnatomyEditor();
+  return true;
+}
+
+function saveSelectedAnatomyJoint() {
+  const bundle = anatomyBundle();
+  const current = bundle?.anatomy.joints.find((joint) => joint.id === anatomySelectedJointId);
+  if (!current) return;
+  const definition = { ...current, label: els.anatomyJointLabel.value.trim() };
+  const role = els.anatomyJointRole.value.trim();
+  if (role) definition.role = role;
+  else delete definition.role;
+  definition.side = els.anatomyJointSide.value;
+  applyAnatomyEdit(
+    { type: "update-joint", jointId: current.id, definition },
+    "Параметры сустава обновлены.",
+  );
+}
+
+function addAnatomyJointFromForm() {
+  const bundle = anatomyBundle();
+  if (!bundle) return;
+  const id = els.anatomyAddId.value.trim();
+  const label = els.anatomyAddLabel.value.trim();
+  const parentJointId = els.anatomyAddParent.value;
+  const x = Number(els.anatomyAddX.value);
+  const y = Number(els.anatomyAddY.value);
+  const z = Number(els.anatomyAddZ.value);
+  if (!id || !label || !parentJointId ||
+      ![x, y, z].every(Number.isFinite) ||
+      x < 0 || x > 1 || y < 0 || y > 1) {
+    setAnatomyStatus("Укажи ID, название, родителя и конечные координаты; X/Y должны быть в диапазоне 0–1.", true);
+    return;
+  }
+  const posePositions = Object.fromEntries(
+    bundle.poses.map((poseDefinition) => [
+      poseDefinition.id,
+      { x, y, z },
+    ]),
+  );
+  const added = applyAnatomyEdit({
+    type: "add-joint",
+    parentJointId,
+    joint: { id, label, side: "center" },
+    segment: { id: `segment:${id}` },
+    posePositions,
+  }, "Сустав добавлен во все позы.");
+  if (added) {
+    anatomySelectedJointId = id;
+    els.anatomyAddId.value = "";
+    els.anatomyAddLabel.value = "";
+    renderAnatomyEditor();
+  }
+}
+
+function removeSelectedAnatomySubtree() {
+  const bundle = anatomyBundle();
+  const joint = bundle?.anatomy.joints.find((item) => item.id === anatomySelectedJointId);
+  if (!joint || !anatomyJointParent(bundle, joint.id)) return;
+  const confirmed = window.confirm(
+    `Удалить сустав «${joint.label}» и всё его поддерево из анатомии и всех поз?`,
+  );
+  if (!confirmed) return;
+  const parentId = anatomyJointParent(bundle, joint.id);
+  if (applyAnatomyEdit({ type: "remove-subtree", jointId: joint.id },
+    "Поддерево удалено. Его можно восстановить через Undo.")) {
+    anatomySelectedJointId = parentId;
+    renderAnatomyEditor();
+  }
+}
+
+function undoAnatomyEdit() {
+  const restored = anatomyWorkspace?.undo();
+  if (!restored) return;
+  if (!restored.anatomy.joints.some((joint) => joint.id === anatomySelectedJointId)) {
+    anatomySelectedJointId = restored.anatomy.joints[0]?.id ?? null;
+  }
+  setAnatomyStatus("Изменение анатомии отменено.");
+  renderAnatomyEditor();
+}
+
+function redoAnatomyEdit() {
+  const restored = anatomyWorkspace?.redo();
+  if (!restored) return;
+  if (!restored.anatomy.joints.some((joint) => joint.id === anatomySelectedJointId)) {
+    anatomySelectedJointId = restored.anatomy.joints[0]?.id ?? null;
+  }
+  setAnatomyStatus("Изменение анатомии повторено.");
+  renderAnatomyEditor();
 }
 
 // ---------- Canvas fit ----------
@@ -671,6 +895,15 @@ function attachListeners() {
   els.btnJson.addEventListener("click", downloadJson);
   els.btnUndo.addEventListener("click", undoEditor);
   els.btnRedo.addEventListener("click", redoEditor);
+  els.anatomyJointSelect.addEventListener("change", (event) => {
+    anatomySelectedJointId = event.target.value;
+    renderAnatomyEditor();
+  });
+  els.anatomySaveJoint.addEventListener("click", saveSelectedAnatomyJoint);
+  els.anatomyRemoveJoint.addEventListener("click", removeSelectedAnatomySubtree);
+  els.anatomyAddButton.addEventListener("click", addAnatomyJointFromForm);
+  els.anatomyUndo.addEventListener("click", undoAnatomyEdit);
+  els.anatomyRedo.addEventListener("click", redoAnatomyEdit);
   for (const slider of [els.rotXSlider, els.rotYSlider, els.rotZSlider]) {
     if (!slider) continue;
     slider.addEventListener("pointerdown", beginHistoryGroup);
