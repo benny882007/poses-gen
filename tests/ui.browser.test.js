@@ -122,6 +122,45 @@ test("unknown extra pose joints survive storage normalization, edits, and reload
   await page.close();
 });
 
+test("legacy single-axis rotation saves restore through the current browser UI", async () => {
+  const { page, errors } = await newPage();
+  const human = SPECIES.find((item) => item.id === "human");
+  const saved = {
+    speciesId: "human",
+    presetId: human.presets[0].id,
+    pose: human.presets[0].pose,
+    rotation: 90,
+    sizeId: "768",
+    limits: true,
+    mannequin: true,
+    labels: true,
+  };
+
+  await page.goto(baseUrl);
+  await page.evaluate((value) => {
+    localStorage.setItem("pose-studio-v2", JSON.stringify(value));
+  }, saved);
+  await page.reload();
+
+  assert.equal(await page.locator("#rotXSlider").inputValue(), "0");
+  assert.equal(await page.locator("#rotYSlider").inputValue(), "0");
+  assert.equal(await page.locator("#rotZSlider").inputValue(), "90");
+  assert.equal(await page.locator("#rotZValue").innerText(), "90°");
+  assert.deepEqual(errors, []);
+
+  await page.locator("#rotZSlider").evaluate((slider) => {
+    slider.value = "91";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const normalized = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(normalized.rotX, 0);
+  assert.equal(normalized.rotY, 0);
+  assert.equal(normalized.rotZ, 91);
+  assert.equal(Object.hasOwn(normalized, "rotation"), false);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("selected species survives a browser reload", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
