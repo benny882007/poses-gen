@@ -557,3 +557,71 @@ test("visual profile removal is blocked while referenced and invalid profile typ
   assert.equal(invalidType.bundle, bundle);
   assert.ok(invalidType.errors.some((error) => error.code === "INVALID_VISUAL_PROFILE_TYPE"));
 });
+
+
+test("joint and segment updates change semantic and visual references without changing topology", () => {
+  const bundle = makeBundle();
+  bundle.visualProfiles.joints.push({ id: "joint-style", radius: 0.02 });
+  bundle.visualProfiles.segments.push({ id: "segment-style", thickness: 0.01 });
+
+  const joint = applyAnatomyOperation(bundle, {
+    type: "update-joint",
+    jointId: "tip",
+    definition: {
+      id: "tip",
+      label: "Digit tip",
+      role: "digit",
+      side: "left",
+      landmark: "distal",
+      visualProfileId: "joint-style",
+    },
+  });
+  assert.equal(joint.valid, true);
+  assert.equal(joint.bundle.anatomy.joints.find((item) => item.id === "tip").role, "digit");
+  assert.equal(joint.bundle.anatomy.joints.find((item) => item.id === "tip").visualProfileId, "joint-style");
+
+  const segment = applyAnatomyOperation(joint.bundle, {
+    type: "update-segment",
+    segmentId: "pivot-tip",
+    definition: {
+      id: "pivot-tip",
+      fromJointId: "pivot",
+      toJointId: "tip",
+      role: "digit-phalanx",
+      length: 0.2,
+      visualProfileId: "segment-style",
+    },
+  });
+  assert.equal(segment.valid, true);
+  assert.equal(segment.bundle.anatomy.segments.find((item) => item.id === "pivot-tip").role, "digit-phalanx");
+  assert.equal(segment.bundle.anatomy.segments.find((item) => item.id === "pivot-tip").visualProfileId, "segment-style");
+  assert.equal(validateAnatomyBundle(segment.bundle).valid, true);
+});
+
+test("joint and segment updates reject changed IDs, endpoints, and invalid references", () => {
+  const bundle = makeBundle();
+  const changedJointId = applyAnatomyOperation(bundle, {
+    type: "update-joint",
+    jointId: "tip",
+    definition: { id: "renamed-tip", label: "Renamed", side: "left" },
+  });
+  assert.equal(changedJointId.valid, false);
+  assert.equal(changedJointId.bundle, bundle);
+
+  const changedEndpoints = applyAnatomyOperation(bundle, {
+    type: "update-segment",
+    segmentId: "pivot-tip",
+    definition: { id: "pivot-tip", fromJointId: "root", toJointId: "tip" },
+  });
+  assert.equal(changedEndpoints.valid, false);
+  assert.equal(changedEndpoints.bundle, bundle);
+  assert.ok(changedEndpoints.errors.some((error) => error.code === "IMMUTABLE_SEGMENT_TOPOLOGY"));
+
+  const invalidReference = applyAnatomyOperation(bundle, {
+    type: "update-joint",
+    jointId: "tip",
+    definition: { ...bundle.anatomy.joints.find((item) => item.id === "tip"), visualProfileId: "missing-profile" },
+  });
+  assert.equal(invalidReference.valid, false);
+  assert.equal(invalidReference.bundle, bundle);
+});
