@@ -501,3 +501,59 @@ test("surface operations reject invalid anchors, duplicate IDs, and ID changes",
   assert.equal(changedId.bundle, bundle);
   assert.ok(changedId.errors.some((error) => error.code === "IMMUTABLE_DEFINITION_ID"));
 });
+
+
+test("visual profile operations add, update, and remove unused profiles", () => {
+  const bundle = makeBundle();
+  const added = applyAnatomyOperation(bundle, {
+    type: "add-visual-profile",
+    profileType: "joints",
+    definition: { id: "joint-style", kind: "marker", radius: 0.02, extension: true },
+  });
+  assert.equal(added.valid, true);
+  assert.equal(added.bundle.visualProfiles.joints.length, 1);
+  assert.equal(bundle.visualProfiles.joints.length, 0);
+
+  const updated = applyAnatomyOperation(added.bundle, {
+    type: "update-visual-profile",
+    profileType: "joints",
+    definitionId: "joint-style",
+    definition: { id: "joint-style", kind: "marker", radius: 0.04, extension: true },
+  });
+  assert.equal(updated.valid, true);
+  assert.equal(updated.bundle.visualProfiles.joints[0].radius, 0.04);
+
+  const removed = applyAnatomyOperation(updated.bundle, {
+    type: "remove-visual-profile",
+    profileType: "joints",
+    definitionId: "joint-style",
+  });
+  assert.equal(removed.valid, true);
+  assert.equal(removed.bundle.visualProfiles.joints.length, 0);
+  assert.equal(removed.removed.visualProfiles.joints[0].id, "joint-style");
+  assert.equal(validateAnatomyBundle(removed.bundle).valid, true);
+});
+
+test("visual profile removal is blocked while referenced and invalid profile types roll back", () => {
+  const bundle = makeBundle();
+  bundle.visualProfiles.joints.push({ id: "joint-style", radius: 0.03 });
+  bundle.anatomy.joints.find((joint) => joint.id === "tip").visualProfileId = "joint-style";
+
+  const inUse = applyAnatomyOperation(bundle, {
+    type: "remove-visual-profile",
+    profileType: "joints",
+    definitionId: "joint-style",
+  });
+  assert.equal(inUse.valid, false);
+  assert.equal(inUse.bundle, bundle);
+  assert.ok(inUse.errors.some((error) => error.code === "VISUAL_PROFILE_IN_USE"));
+
+  const invalidType = applyAnatomyOperation(bundle, {
+    type: "add-visual-profile",
+    profileType: "bones",
+    definition: { id: "bad-profile" },
+  });
+  assert.equal(invalidType.valid, false);
+  assert.equal(invalidType.bundle, bundle);
+  assert.ok(invalidType.errors.some((error) => error.code === "INVALID_VISUAL_PROFILE_TYPE"));
+});
