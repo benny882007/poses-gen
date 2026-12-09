@@ -403,6 +403,82 @@ test("AnatomyDefinition solver matches legacy drag across built-in species and p
   assert.ok(skippedBoundary < compared, "too many cases skipped at editing bounds");
 });
 
+test("AnatomyDefinition solver matches legacy drag across sequential edits and preserves segment lengths", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const legacySpecies = {
+    id: anatomy.id,
+    joints: [
+      { id: "root" },
+      { id: "pivot", parent: "root" },
+      { id: "arm", parent: "pivot", flex: 20, hyperext: 10 },
+      { id: "hand", parent: "arm" },
+      { id: "leg", parent: "pivot", flex: 30, hyperext: 30 },
+    ],
+  };
+  const restAngles = poseRestAngles(legacySpecies, referencePose.jointPositions);
+  const lengths = restLengths(legacySpecies, currentPose.jointPositions);
+  const initialLengths = new Map(
+    legacySpecies.joints.filter((joint) => joint.parent).map((joint) => [
+      joint.id,
+      Math.hypot(
+        currentPose.jointPositions[joint.id].x - currentPose.jointPositions[joint.parent].x,
+        currentPose.jointPositions[joint.id].y - currentPose.jointPositions[joint.parent].y,
+        (currentPose.jointPositions[joint.id].z ?? 0) -
+          (currentPose.jointPositions[joint.parent].z ?? 0),
+      ),
+    ]),
+  );
+  let expected = structuredClone(currentPose.jointPositions);
+  let actualPose = currentPose;
+  const sequence = Array.from({ length: 240 }, (_, index) => ({
+    jointId: index % 2 === 0 ? "arm" : "leg",
+    angle: index % 2 === 0
+      ? [8, 16, -8, 19, 2][Math.floor(index / 2) % 5]
+      : [105, 115, 75, 110, 92][Math.floor(index / 2) % 5],
+  }));
+
+  for (const [index, operation] of sequence.entries()) {
+    const pivot = expected.pivot;
+    const radius = 0.2;
+    const targetX = pivot.x + radius * Math.cos(operation.angle * Math.PI / 180);
+    const targetY = pivot.y + radius * Math.sin(operation.angle * Math.PI / 180);
+    expected = dragJoint(
+      legacySpecies, expected, lengths, operation.jointId,
+      targetX, targetY, true, restAngles,
+    );
+    const result = tryDragAnatomyJoint(
+      anatomy, referencePose, actualPose, operation.jointId, targetX, targetY,
+    );
+    assert.notEqual(result.status, "rejected",
+      "step " + index + " " + operation.jointId + ": " + JSON.stringify(result.error));
+    actualPose = result.pose;
+
+    for (const joint of legacySpecies.joints) {
+      const expectedPoint = expected[joint.id];
+      const actualPoint = actualPose.jointPositions[joint.id];
+      assert.ok(Math.abs(actualPoint.x - expectedPoint.x) < 1e-9,
+        "step " + index + " " + joint.id + " x");
+      assert.ok(Math.abs(actualPoint.y - expectedPoint.y) < 1e-9,
+        "step " + index + " " + joint.id + " y");
+      assert.ok(Math.abs((actualPoint.z ?? 0) - (expectedPoint.z ?? 0)) < 1e-9,
+        "step " + index + " " + joint.id + " z");
+    }
+
+    for (const joint of legacySpecies.joints) {
+      if (!joint.parent) continue;
+      const child = actualPose.jointPositions[joint.id];
+      const parent = actualPose.jointPositions[joint.parent];
+      const length = Math.hypot(
+        child.x - parent.x,
+        child.y - parent.y,
+        (child.z ?? 0) - (parent.z ?? 0),
+      );
+      assert.ok(Math.abs(length - initialLengths.get(joint.id)) < 1e-10,
+        "step " + index + " " + joint.id + " 3D length drift");
+    }
+  }
+});
+
 test("AnatomyDefinition solver matches legacy drag after committed 3D rotations", () => {
   let compared = 0;
   let skippedBoundary = 0;
