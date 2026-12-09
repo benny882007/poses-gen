@@ -893,6 +893,7 @@ tryDragAnatomyJoint(anatomy, referencePose, currentPose, jointId, targetX, targe
 - `add-surface`: добавить SurfaceDefinition с упорядоченными anchors и явным `closed`.
 - `update-surface`: заменить anchors/тип/визуальную ссылку и остальные поля, сохранив ID.
 - `remove-surface`: удалить surface; исходное определение возвращается в `removed.surfaces`.
+- `add-symmetry-pair`, `update-symmetry-pair`, `remove-symmetry-pair`: явный CRUD пары по двум joint IDs. Update указывает исходную пару и полное новое определение; валидатор запрещает self-pair, дубликаты в любом порядке и пересечение пар по суставам. Имена суставов не используются для вывода симметрии.
 
 Для add/update используется полное определение, а не частичный patch. Это исключает неоднозначность между отсутствующим полем и намеренным удалением поля. Обновление не может менять ID: переименование или замена сущности должна быть отдельной операцией с явной политикой обновления всех ссылок.
 
