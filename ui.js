@@ -582,7 +582,8 @@ function addAnatomyJointFromForm() {
   const x = Number(els.anatomyAddX.value);
   const y = Number(els.anatomyAddY.value);
   const z = Number(els.anatomyAddZ.value);
-  if (!id || !label || !parentJointId ||
+  if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(id) || !label || !parentJointId ||
+      !els.anatomyAddX.value.trim() || !els.anatomyAddY.value.trim() || !els.anatomyAddZ.value.trim() ||
       ![x, y, z].every(Number.isFinite) ||
       x < 0 || x > 1 || y < 0 || y > 1) {
     setAnatomyStatus("Укажи ID, название, родителя и конечные координаты; X/Y должны быть в диапазоне 0–1.", true);
