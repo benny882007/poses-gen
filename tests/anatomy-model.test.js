@@ -347,6 +347,13 @@ test("bundle validator is pure and does not discard extra pose point metadata", 
 });
 
 
+test("renderer v1 accepts CSS rgba alpha values written as decimal one", () => {
+  const bundle = validBundle();
+  bundle.visualProfiles.surfaces[0].fill = "rgba(10, 20, 30, 1.0)";
+  bundle.visualProfiles.surfaces[0].stroke = "rgba(10, 20, 30, 0.0)";
+  assert.deepEqual(validateAnatomyBundle(bundle), { valid: true, errors: [] });
+});
+
 test("renderer v1 visual profiles accept the documented joint, segment, and surface contracts", () => {
   const bundle = validBundle();
   assert.deepEqual(validateAnatomyBundle(bundle), { valid: true, errors: [] });
