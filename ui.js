@@ -585,9 +585,12 @@ function renderAnatomyPreview(bundle) {
   bundle.anatomy.segments.forEach((segment, index) => {
     const profile = segment.visualProfileId ? profiles.segments.get(segment.visualProfileId) : null;
     if (!profile) return;
+    const from = referencePose.jointPositions[segment.fromJointId];
+    const to = referencePose.jointPositions[segment.toJointId];
     const gradient = svgNode("linearGradient", {
       id: `anatomy-segment-gradient-${index}`,
-      x1: "0%", y1: "0%", x2: "100%", y2: "0%",
+      gradientUnits: "userSpaceOnUse",
+      x1: from.x, y1: from.y, x2: to.x, y2: to.y,
     });
     gradient.appendChild(svgNode("stop", { offset: "0%", "stop-color": profile.colorStart }));
     gradient.appendChild(svgNode("stop", { offset: "100%", "stop-color": profile.colorEnd }));
@@ -813,8 +816,8 @@ function renderAnatomyEditor() {
   els.anatomyConstraintContext.dataset.constraintId = constraint?.id ?? "";
 
   const surfaces = bundle.anatomy.surfaces;
-  if (!surfaces.some((surface) => surface.id === anatomySelectedSurfaceId)) {
-    anatomySelectedSurfaceId = surfaces[0]?.id ?? null;
+  if (anatomySelectedSurfaceId && !surfaces.some((surface) => surface.id === anatomySelectedSurfaceId)) {
+    anatomySelectedSurfaceId = null;
   }
   els.anatomySurfaceSelect.replaceChildren();
   const newSurfaceOption = document.createElement("option");
@@ -858,8 +861,8 @@ function renderAnatomyEditor() {
 
   const profileType = els.anatomyVisualProfileType.value || "joints";
   const profileCollection = bundle.visualProfiles[profileType] ?? [];
-  if (!profileCollection.some((profile) => profile.id === anatomySelectedVisualProfileId)) {
-    anatomySelectedVisualProfileId = profileCollection[0]?.id ?? null;
+  if (anatomySelectedVisualProfileId && !profileCollection.some((profile) => profile.id === anatomySelectedVisualProfileId)) {
+    anatomySelectedVisualProfileId = null;
   }
   els.anatomyVisualProfileSelect.replaceChildren();
   const newProfileOption = document.createElement("option");
