@@ -34,7 +34,7 @@ class ServerTests(unittest.TestCase):
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         try:
             thread.start()
-            for path in ("/index.html", "/model-data.js", "/model-lib.js", "/anatomy-model.js", "/anatomy-solver.js", "/legacy-anatomy-converter.js", "/anatomy-operations.js", "/anatomy-workspace.js", "/history.js", "/ui.js"):
+            for path in ("/index.html", "/model-data.js", "/model-lib.js", "/anatomy-model.js", "/anatomy-solver.js", "/legacy-anatomy-converter.js", "/anatomy-operations.js", "/anatomy-workspace.js", "/project-storage.js", "/history.js", "/ui.js"):
                 with self.subTest(path=path):
                     with urlopen(
                         f"http://127.0.0.1:{httpd.server_address[1]}{path}",
@@ -143,6 +143,26 @@ class ServerTests(unittest.TestCase):
                     httpd.server_close()
                     thread.join(timeout=3)
 
+
+
+    def test_javascript_assets_use_a_javascript_mime_type(self):
+        httpd = server.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        try:
+            thread.start()
+            with urlopen(
+                f"http://127.0.0.1:{httpd.server_address[1]}/project-storage.js",
+                timeout=3,
+            ) as response:
+                self.assertIn(
+                    response.headers.get_content_type(),
+                    ("text/javascript", "application/javascript"),
+                )
+                self.assertIn("nosniff", response.headers.get("X-Content-Type-Options", "nosniff"))
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=3)
 
 
 if __name__ == "__main__":
