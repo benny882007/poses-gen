@@ -1581,3 +1581,51 @@ test("anatomy visual profiles can be edited, assigned, and rendered in the diagn
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("anatomy preview recalculates pixel-based surface strokes when opened and resized", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor > summary").click();
+
+  await page.locator("#anatomyVisualProfileType").selectOption("surfaces");
+  await page.locator("#anatomyVisualProfileSelect").selectOption("");
+  await page.locator("#anatomyVisualProfileId").fill("responsive-surface-style");
+  await page.locator("#anatomyVisualFill").fill("rgba(10, 20, 30, 0.4)");
+  await page.locator("#anatomyVisualStroke").fill("#abcdef");
+  await page.locator("#anatomyVisualStrokeWidthScale").fill("0.001");
+  await page.locator("#anatomyVisualMinimumStrokeWidth").fill("4");
+  await page.locator("#anatomyVisualProfileAdd").click();
+
+  await page.locator("#anatomySurfaceSelect").selectOption("");
+  await page.locator("#anatomySurfaceId").fill("responsive-test-surface");
+  await page.locator("#anatomySurfaceAnchors").fill("pelvis\\nneck\\nhead");
+  await page.locator("#anatomySurfaceProfile").selectOption("responsive-surface-style");
+  await page.locator("#anatomySurfaceAdd").click();
+
+  const surface = page.locator("#anatomyPreview [data-surface-id='responsive-test-surface']");
+  const hiddenWidth = await page.locator("#anatomyPreview").evaluate((svg) => svg.clientWidth);
+  assert.equal(hiddenWidth, 0);
+  assert.ok(Math.abs(Number(await surface.getAttribute("stroke-width")) - 4 / 768) < 1e-8);
+
+  await page.locator(".anatomy-preview > summary").click();
+  await page.waitForFunction(() => {
+    const svg = document.getElementById("anatomyPreview");
+    const shape = svg?.querySelector("[data-surface-id='responsive-test-surface']");
+    return svg?.clientWidth > 0 && shape &&
+      Math.abs(Number(shape.getAttribute("stroke-width")) - 4 / svg.clientWidth) < 1e-6;
+  });
+
+  await page.setViewportSize({ width: 220, height: 900 });
+  await page.waitForFunction(() => {
+    const svg = document.getElementById("anatomyPreview");
+    const shape = svg?.querySelector("[data-surface-id='responsive-test-surface']");
+    return svg?.clientWidth > 0 && shape &&
+      Math.abs(Number(shape.getAttribute("stroke-width")) - 4 / svg.clientWidth) < 1e-6;
+  });
+
+  const resizedWidth = await page.locator("#anatomyPreview").evaluate((svg) => svg.clientWidth);
+  assert.ok(resizedWidth < 280, "narrow viewport should reduce the SVG content width");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
