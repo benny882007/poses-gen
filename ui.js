@@ -1016,12 +1016,15 @@ function addAnatomyVisualProfile() {
     return;
   }
   const profile = visualProfileFromForm(profileType, { id });
-  anatomySelectedVisualProfileId = id;
-  applyAnatomyEdit({
+  const added = applyAnatomyEdit({
     type: "add-visual-profile",
     profileType,
     definition: profile,
   }, "Визуальный профиль добавлен.");
+  if (added) {
+    anatomySelectedVisualProfileId = id;
+    renderAnatomyEditor();
+  }
 }
 
 function saveSelectedAnatomyVisualProfile() {
@@ -1043,12 +1046,16 @@ function removeSelectedAnatomyVisualProfile() {
   const collection = anatomyBundle()?.visualProfiles[profileType] ?? [];
   const index = collection.findIndex((profile) => profile.id === anatomySelectedVisualProfileId);
   if (index < 0) return;
-  anatomySelectedVisualProfileId = collection[index + 1]?.id ?? collection[index - 1]?.id ?? null;
-  applyAnatomyEdit({
+  const nextId = collection[index + 1]?.id ?? collection[index - 1]?.id ?? null;
+  const removed = applyAnatomyEdit({
     type: "remove-visual-profile",
     profileType,
     definitionId: collection[index].id,
   }, "Визуальный профиль удалён.");
+  if (removed) {
+    anatomySelectedVisualProfileId = nextId;
+    renderAnatomyEditor();
+  }
 }
 
 function parseSurfaceAnchors() {
