@@ -558,6 +558,7 @@ function anatomyProjectKey() {
 
 async function restoreAnatomyWorkspace() {
   const generation = ++anatomyPersistenceGeneration;
+  anatomySaveSequence += 1;
   const projectId = anatomyProjectKey();
   anatomyProjectId = projectId;
   anatomyPersistenceState = "loading";
