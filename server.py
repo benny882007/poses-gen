@@ -12,7 +12,7 @@ DIR = Path(__file__).parent.resolve()
 
 # Serve only the browser editor and its runtime modules. In particular, do not
 # expose repository metadata, development files, tests, or local configuration.
-ALLOWED_FILES = {"index.html", "model-data.js", "model-lib.js", "anatomy-model.js", "anatomy-solver.js", "legacy-anatomy-converter.js", "anatomy-operations.js", "anatomy-workspace.js", "history.js", "ui.js"}
+ALLOWED_FILES = {"index.html", "model-data.js", "model-lib.js", "anatomy-model.js", "anatomy-solver.js", "legacy-anatomy-converter.js", "anatomy-operations.js", "anatomy-workspace.js", "project-storage.js", "history.js", "ui.js"}
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(DIR), **kwargs)
