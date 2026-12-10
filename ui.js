@@ -176,6 +176,12 @@ function init() {
 
   const ro = new ResizeObserver(fitCanvas);
   ro.observe(wrapRef);
+
+  const anatomyPreviewObserver = new ResizeObserver(() => {
+    const bundle = anatomyBundle();
+    if (bundle) renderAnatomyPreview(bundle);
+  });
+  if (els.anatomyPreview) anatomyPreviewObserver.observe(els.anatomyPreview);
 }
 
 // ---------- Persistence ----------
