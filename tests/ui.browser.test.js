@@ -1383,7 +1383,9 @@ test("anatomy diagnostic preview covers geometry and profile references for all 
           y1: node.getAttribute("y1"),
           x2: node.getAttribute("x2"),
           y2: node.getAttribute("y2"),
+          stops: [...node.querySelectorAll("stop")].map((stop) => stop.getAttribute("stop-color")),
         })),
+        clientWidth: svg.clientWidth,
       };
     });
 
@@ -1401,10 +1403,14 @@ test("anatomy diagnostic preview covers geometry and profile references for all 
       assert.ok(marker, item.id + " missing joint marker " + joint.id);
       assert.equal(Number(marker.cx), point.x, item.id + " joint X " + joint.id);
       assert.equal(Number(marker.cy), point.y, item.id + " joint Y " + joint.id);
-      assert.ok(Number.isFinite(Number(marker.r)) && Number(marker.r) > 0, item.id + " invalid joint radius " + joint.id);
+      const profile = bundle.visualProfiles.joints.find((entry) => entry.id === joint.visualProfileId);
+      assert.ok(profile, item.id + " missing joint profile " + joint.id);
+      assert.equal(Number(marker.r), profile.radius * profile.radiusScale, item.id + " joint profile radius " + joint.id);
+      assert.equal(marker.fill, profile.color, item.id + " joint profile color " + joint.id);
     }
 
     const segmentById = new Map(rendered.segments.map((entry) => [entry["data-segment-id"], entry]));
+    const gradientById = new Map(rendered.gradients.map((entry) => [entry.id, entry]));
     for (const segment of bundle.anatomy.segments) {
       const line = segmentById.get(segment.id);
       const from = referencePose.jointPositions[segment.fromJointId];
@@ -1415,7 +1421,19 @@ test("anatomy diagnostic preview covers geometry and profile references for all 
         [from.x, from.y, to.x, to.y],
         item.id + " segment endpoints " + segment.id,
       );
-      assert.ok(Number.isFinite(Number(line["stroke-width"])) && Number(line["stroke-width"]) > 0, item.id + " invalid segment width " + segment.id);
+      const profile = bundle.visualProfiles.segments.find((entry) => entry.id === segment.visualProfileId);
+      assert.ok(profile, item.id + " missing segment profile " + segment.id);
+      assert.equal(Number(line["stroke-width"]), profile.thickness * 2, item.id + " segment profile width " + segment.id);
+      const gradientId = line.stroke.match(/^url\\(#([^)]*)\\)$/)?.[1];
+      assert.ok(gradientId, item.id + " missing segment gradient reference " + segment.id);
+      const gradient = gradientById.get(gradientId);
+      assert.ok(gradient, item.id + " missing segment gradient definition " + segment.id);
+      assert.deepEqual(
+        [Number(gradient.x1), Number(gradient.y1), Number(gradient.x2), Number(gradient.y2)],
+        [from.x, from.y, to.x, to.y],
+        item.id + " gradient alignment " + segment.id,
+      );
+      assert.deepEqual(gradient.stops, [profile.colorStart, profile.colorEnd], item.id + " gradient colors " + segment.id);
     }
 
     const surfaceById = new Map(rendered.surfaces.map((entry) => [entry["data-surface-id"], entry]));
@@ -1429,7 +1447,15 @@ test("anatomy diagnostic preview covers geometry and profile references for all 
       assert.equal(shape.tag, surface.closed ? "polygon" : "polyline", item.id + " surface closure " + surface.id);
       assert.equal(shape["data-anchor-order"], surface.anchorJointIds.join("|"), item.id + " anchor order " + surface.id);
       assert.equal(shape.points, expectedPoints, item.id + " surface geometry " + surface.id);
-      assert.ok(Number.isFinite(Number(shape["stroke-width"])) && Number(shape["stroke-width"]) > 0, item.id + " invalid surface stroke " + surface.id);
+      const profile = bundle.visualProfiles.surfaces.find((entry) => entry.id === surface.visualProfileId);
+      assert.ok(profile, item.id + " missing surface profile " + surface.id);
+      assert.equal(shape.fill, surface.closed ? profile.fill : "none", item.id + " surface fill " + surface.id);
+      assert.equal(shape.stroke, profile.stroke, item.id + " surface stroke " + surface.id);
+      assert.equal(
+        Number(shape["stroke-width"]),
+        Math.max(profile.strokeWidthScale, profile.minimumStrokeWidth / (rendered.clientWidth || 768)),
+        item.id + " surface stroke width " + surface.id,
+      );
     }
 
     const gradientIds = new Set(rendered.gradients.map((gradient) => gradient.id));
