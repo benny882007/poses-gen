@@ -20,7 +20,10 @@ server {
     location /pose-studio/ {
         alias /var/www/pose-studio/;
         index index.html;
-        try_files $request_filename =404;
+
+        # With this alias mapping Nginx resolves existing files directly.
+        # Missing files naturally return 404; avoid try_files here because
+        # $request_filename and URI-based candidates break this alias mapping.
 
         # No content-hash filenames are used, so always revalidate cached assets.
         add_header Cache-Control "no-cache" always;
