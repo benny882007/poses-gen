@@ -61,7 +61,7 @@ export function validateProjectEnvelope(envelope, expectedProjectId = null) {
  * built-in species). No network or server API is used.
  */
 export function createProjectStorage(options = {}) {
-  const indexedDBApi = options.indexedDB ?? globalThis.indexedDB;
+  const indexedDBApi = Object.hasOwn(options, "indexedDB") ? options.indexedDB : globalThis.indexedDB;
   const databaseName = options.databaseName ?? PROJECT_DATABASE_NAME;
   const storeName = options.storeName ?? PROJECT_STORE_NAME;
   const now = options.now ?? (() => new Date().toISOString());
