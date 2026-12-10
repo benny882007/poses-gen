@@ -508,7 +508,7 @@ test("visual profile operations add, update, and remove unused profiles", () => 
   const added = applyAnatomyOperation(bundle, {
     type: "add-visual-profile",
     profileType: "joints",
-    definition: { id: "joint-style", kind: "marker", radius: 0.02, extension: true },
+    definition: { id: "joint-style", kind: "head", radius: 0.02, radiusScale: 1, color: "#c9957a", extension: true },
   });
   assert.equal(added.valid, true);
   assert.equal(added.bundle.visualProfiles.joints.length, 1);
@@ -518,7 +518,7 @@ test("visual profile operations add, update, and remove unused profiles", () => 
     type: "update-visual-profile",
     profileType: "joints",
     definitionId: "joint-style",
-    definition: { id: "joint-style", kind: "marker", radius: 0.04, extension: true },
+    definition: { id: "joint-style", kind: "head", radius: 0.04, radiusScale: 1, color: "#c9957a", extension: true },
   });
   assert.equal(updated.valid, true);
   assert.equal(updated.bundle.visualProfiles.joints[0].radius, 0.04);
@@ -536,7 +536,7 @@ test("visual profile operations add, update, and remove unused profiles", () => 
 
 test("visual profile removal is blocked while referenced and invalid profile types roll back", () => {
   const bundle = makeBundle();
-  bundle.visualProfiles.joints.push({ id: "joint-style", radius: 0.03 });
+  bundle.visualProfiles.joints.push({ id: "joint-style", kind: "head", radius: 0.03, radiusScale: 1, color: "#c9957a" });
   bundle.anatomy.joints.find((joint) => joint.id === "tip").visualProfileId = "joint-style";
 
   const inUse = applyAnatomyOperation(bundle, {
@@ -561,8 +561,8 @@ test("visual profile removal is blocked while referenced and invalid profile typ
 
 test("joint and segment updates change semantic and visual references without changing topology", () => {
   const bundle = makeBundle();
-  bundle.visualProfiles.joints.push({ id: "joint-style", radius: 0.02 });
-  bundle.visualProfiles.segments.push({ id: "segment-style", thickness: 0.01 });
+  bundle.visualProfiles.joints.push({ id: "joint-style", kind: "head", radius: 0.02, radiusScale: 1, color: "#c9957a" });
+  bundle.visualProfiles.segments.push({ id: "segment-style", kind: "arm", thickness: 0.01, colorStart: "#f0cbb8", colorEnd: "#c4927c" });
 
   const joint = applyAnatomyOperation(bundle, {
     type: "update-joint",
@@ -737,4 +737,18 @@ test("symmetry pairs are never inferred from left/right joint ID names", () => {
   assert.deepEqual(unchanged.bundle.anatomy.symmetryPairs, [
     { aJointId: "lWing", bJointId: "rWing" },
   ]);
+});
+
+
+test("visual profile CRUD rejects incomplete renderer payloads without changing the bundle", () => {
+  const bundle = makeBundle();
+  const invalid = applyAnatomyOperation(bundle, {
+    type: "add-visual-profile",
+    profileType: "joints",
+    definition: { id: "broken-profile", radius: -1 },
+  });
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.bundle, bundle);
+  assert.ok(invalid.errors.some((error) => error.code === "INVALID_VISUAL_PROFILE_KIND"));
+  assert.ok(invalid.errors.some((error) => error.code === "INVALID_VISUAL_PROFILE_NUMBER"));
 });
