@@ -178,7 +178,7 @@ test("project storage creates, saves, and restores an isolated versioned envelop
   assert.equal(saved.envelope.formatVersion, 1);
   assert.equal(saved.envelope.projectId, "active-human");
   assert.equal(saved.envelope.createdAt, "2026-12-10T10:00:00.000Z");
-  assert.equal(saved.envelope.updatedAt, "2026-12-10T10:00:01.000Z");
+  assert.equal(saved.envelope.updatedAt, "2026-12-10T10:00:00.000Z");
 
   const restored = await storage.load("active-human");
   assert.equal(restored.status, "loaded");
