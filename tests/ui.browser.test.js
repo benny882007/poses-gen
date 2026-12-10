@@ -1400,7 +1400,7 @@ test("anatomy visual profiles can be edited, assigned, and rendered in the diagn
 
   await page.locator("#anatomySurfaceSelect").selectOption("");
   await page.locator("#anatomySurfaceId").fill("ui-test-surface");
-  await page.locator("#anatomySurfaceAnchors").fill("pelvis\\nneck\\nhead");
+  await page.locator("#anatomySurfaceAnchors").fill("pelvis\nneck\nhead");
   await page.locator("#anatomySurfaceProfile").selectOption("ui-surface-style");
   await page.locator("#anatomySurfaceAdd").click();
   const surface = page.locator("#anatomyPreview [data-surface-id='ui-test-surface']");
