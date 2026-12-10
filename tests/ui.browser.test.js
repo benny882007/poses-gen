@@ -1600,7 +1600,7 @@ test("anatomy preview recalculates pixel-based surface strokes when resized", as
 
   await page.locator("#anatomySurfaceSelect").selectOption("");
   await page.locator("#anatomySurfaceId").fill("responsive-test-surface");
-  await page.locator("#anatomySurfaceAnchors").fill("pelvis\\nneck\\nhead");
+  await page.locator("#anatomySurfaceAnchors").fill("pelvis\nneck\nhead");
   await page.locator("#anatomySurfaceProfile").selectOption("responsive-surface-style");
   await page.locator("#anatomySurfaceAdd").click();
 
