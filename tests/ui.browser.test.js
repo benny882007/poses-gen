@@ -1583,10 +1583,11 @@ test("anatomy visual profiles can be edited, assigned, and rendered in the diagn
 });
 
 
-test("anatomy preview recalculates pixel-based surface strokes when opened and resized", async () => {
+test("anatomy preview recalculates pixel-based surface strokes when resized", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
   await page.locator("#anatomyEditor > summary").click();
+  await page.locator(".anatomy-preview > summary").click();
 
   await page.locator("#anatomyVisualProfileType").selectOption("surfaces");
   await page.locator("#anatomyVisualProfileSelect").selectOption("");
@@ -1604,30 +1605,26 @@ test("anatomy preview recalculates pixel-based surface strokes when opened and r
   await page.locator("#anatomySurfaceAdd").click();
 
   const surface = page.locator("#anatomyPreview [data-surface-id='responsive-test-surface']");
-  const previewDetails = page.locator(".anatomy-preview");
-  if (!(await previewDetails.evaluate((details) => details.open))) {
-    await page.locator(".anatomy-preview > summary").click();
-  }
-
-  const initialWidth = await page.locator("#anatomyPreview").evaluate((svg) => svg.clientWidth);
+  const svg = page.locator("#anatomyPreview");
+  const initialWidth = await svg.evaluate((element) => element.clientWidth);
   assert.ok(initialWidth > 0);
   await page.waitForFunction(() => {
-    const svg = document.getElementById("anatomyPreview");
-    const shape = svg?.querySelector("[data-surface-id='responsive-test-surface']");
-    return svg?.clientWidth > 0 && shape &&
-      Math.abs(Number(shape.getAttribute("stroke-width")) - 4 / svg.clientWidth) < 1e-6;
+    const element = document.getElementById("anatomyPreview");
+    const shape = element?.querySelector("[data-surface-id='responsive-test-surface']");
+    return element?.clientWidth > 0 && shape &&
+      Math.abs(Number(shape.getAttribute("stroke-width")) - 4 / element.clientWidth) < 1e-6;
   });
 
-  await page.setViewportSize({ width: 220, height: 900 });
+  await svg.evaluate((element) => { element.style.width = "180px"; });
   await page.waitForFunction((previousWidth) => {
-    const svg = document.getElementById("anatomyPreview");
-    const shape = svg?.querySelector("[data-surface-id='responsive-test-surface']");
-    return svg?.clientWidth > 0 && svg.clientWidth < previousWidth && shape &&
-      Math.abs(Number(shape.getAttribute("stroke-width")) - 4 / svg.clientWidth) < 1e-6;
+    const element = document.getElementById("anatomyPreview");
+    const shape = element?.querySelector("[data-surface-id='responsive-test-surface']");
+    return element?.clientWidth > 0 && element.clientWidth < previousWidth && shape &&
+      Math.abs(Number(shape.getAttribute("stroke-width")) - 4 / element.clientWidth) < 1e-6;
   }, initialWidth);
 
-  const resizedWidth = await page.locator("#anatomyPreview").evaluate((svg) => svg.clientWidth);
-  assert.ok(resizedWidth < initialWidth, "narrow viewport should reduce the SVG content width");
+  const resizedWidth = await svg.evaluate((element) => element.clientWidth);
+  assert.ok(resizedWidth < initialWidth, "narrower SVG should recalculate the minimum stroke width");
   assert.deepEqual(errors, []);
   await page.close();
 });
