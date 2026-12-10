@@ -242,9 +242,9 @@ function validBundle() {
       },
     }],
     visualProfiles: {
-      joints: [{ id: "joint-marker" }],
-      segments: [{ id: "segment-line" }],
-      surfaces: [{ id: "surface-fill" }],
+      joints: [{ id: "joint-marker", kind: "head", radius: 0.02, radiusScale: 2.4, color: "#c9957a" }],
+      segments: [{ id: "segment-line", kind: "arm", thickness: 0.01, colorStart: "#f0cbb8", colorEnd: "#c4927c" }],
+      surfaces: [{ id: "surface-fill", fill: "rgba(150, 130, 200, 0.35)", stroke: "rgba(210, 200, 240, 0.7)", strokeWidthScale: 0.003, minimumStrokeWidth: 1 }],
     },
   };
 }
@@ -344,4 +344,34 @@ test("bundle validator is pure and does not discard extra pose point metadata", 
   assert.equal(validateAnatomyBundle(bundle).valid, true);
   assert.equal(JSON.stringify(bundle), before);
   assert.deepEqual(bundle.poses[0].jointPositions.extension.metadata, { retained: true });
+});
+
+
+test("renderer v1 visual profiles accept the documented joint, segment, and surface contracts", () => {
+  const bundle = validBundle();
+  assert.deepEqual(validateAnatomyBundle(bundle), { valid: true, errors: [] });
+});
+
+test("renderer v1 visual profiles reject invalid colors, dimensions, and semantic kinds", () => {
+  const bundle = validBundle();
+  bundle.visualProfiles.joints[0].radius = 0;
+  bundle.visualProfiles.joints[0].color = "url(javascript:alert(1))";
+  bundle.visualProfiles.joints[0].kind = "unknown";
+  bundle.visualProfiles.segments[0].thickness = -0.1;
+  bundle.visualProfiles.segments[0].colorStart = "#12";
+  bundle.visualProfiles.surfaces[0].strokeWidthScale = Infinity;
+  bundle.visualProfiles.surfaces[0].minimumStrokeWidth = -1;
+  const errors = validateAnatomyBundle(bundle).errors;
+  const codes = errors.map((error) => error.code);
+  assert.ok(codes.includes("INVALID_VISUAL_PROFILE_NUMBER"));
+  assert.ok(codes.includes("INVALID_VISUAL_PROFILE_COLOR"));
+  assert.ok(codes.includes("INVALID_VISUAL_PROFILE_KIND"));
+  assert.ok(errors.some((error) => error.path === "$.visualProfiles.joints[0].color"));
+});
+
+test("renderer v1 visual profiles preserve unknown extension metadata", () => {
+  const bundle = validBundle();
+  bundle.visualProfiles.joints[0].extension = { vendor: "future", value: 7 };
+  assert.deepEqual(validateAnatomyBundle(bundle), { valid: true, errors: [] });
+  assert.deepEqual(bundle.visualProfiles.joints[0].extension, { vendor: "future", value: 7 });
 });
