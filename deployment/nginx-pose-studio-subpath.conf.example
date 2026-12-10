@@ -17,7 +17,7 @@ server {
         return 301 /pose-studio/;
     }
 
-    location ^~ /pose-studio/ {
+    location /pose-studio/ {
         alias /var/www/pose-studio/;
         index index.html;
         try_files $request_filename =404;
