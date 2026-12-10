@@ -1386,6 +1386,19 @@ test("anatomy diagnostic preview covers geometry and profile references for all 
           stops: [...node.querySelectorAll("stop")].map((stop) => stop.getAttribute("stop-color")),
         })),
         clientWidth: svg.clientWidth,
+        viewport: (() => {
+          const rect = svg.getBoundingClientRect();
+          const left = rect.left + svg.clientLeft;
+          const top = rect.top + svg.clientTop;
+          return { left, top, right: left + svg.clientWidth, bottom: top + svg.clientHeight };
+        })(),
+        geometryBounds: [...svg.querySelectorAll("[data-joint-id], [data-segment-id], [data-surface-id]")].map((node) => {
+          const rect = node.getBoundingClientRect();
+          return {
+            id: node.getAttribute("data-joint-id") || node.getAttribute("data-segment-id") || node.getAttribute("data-surface-id"),
+            left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom,
+          };
+        }),
       };
     });
 
@@ -1395,6 +1408,12 @@ test("anatomy diagnostic preview covers geometry and profile references for all 
     assert.equal(new Set(rendered.joints.map((entry) => entry["data-joint-id"])).size, rendered.joints.length, item.id + " unique joint markers");
     assert.equal(new Set(rendered.segments.map((entry) => entry["data-segment-id"])).size, rendered.segments.length, item.id + " unique segment lines");
     assert.equal(new Set(rendered.surfaces.map((entry) => entry["data-surface-id"])).size, rendered.surfaces.length, item.id + " unique surfaces");
+    for (const bounds of rendered.geometryBounds) {
+      assert.ok(bounds.left >= rendered.viewport.left - 1, item.id + " geometry clipped at left edge: " + bounds.id);
+      assert.ok(bounds.top >= rendered.viewport.top - 1, item.id + " geometry clipped at top edge: " + bounds.id);
+      assert.ok(bounds.right <= rendered.viewport.right + 1, item.id + " geometry clipped at right edge: " + bounds.id);
+      assert.ok(bounds.bottom <= rendered.viewport.bottom + 1, item.id + " geometry clipped at bottom edge: " + bounds.id);
+    }
 
     const jointById = new Map(rendered.joints.map((entry) => [entry["data-joint-id"], entry]));
     for (const joint of bundle.anatomy.joints) {
