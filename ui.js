@@ -608,7 +608,7 @@ function renderAnatomyPreview(bundle) {
       points,
       "data-surface-id": surface.id,
       "data-anchor-order": surface.anchorJointIds.join("|"),
-      fill: profile ? profile.fill : (surface.closed ? "rgba(124,92,255,0.16)" : "none"),
+      fill: surface.closed ? (profile?.fill ?? "rgba(124,92,255,0.16)") : "none",
       stroke: profile?.stroke ?? "#9a82ff",
       "stroke-width": profile ? Math.max(profile.strokeWidthScale, profile.minimumStrokeWidth / (svg.clientWidth || 768)) : 0.004,
       "stroke-linejoin": "round",
