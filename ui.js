@@ -102,6 +102,23 @@ const els = {
   anatomyStatus: document.getElementById("anatomyStatus"),
   anatomyPreview: document.getElementById("anatomyPreview"),
   anatomyPreviewInfo: document.getElementById("anatomyPreviewInfo"),
+  anatomyVisualProfileType: document.getElementById("anatomyVisualProfileType"),
+  anatomyVisualProfileSelect: document.getElementById("anatomyVisualProfileSelect"),
+  anatomyVisualProfileId: document.getElementById("anatomyVisualProfileId"),
+  anatomyVisualKind: document.getElementById("anatomyVisualKind"),
+  anatomyVisualRadius: document.getElementById("anatomyVisualRadius"),
+  anatomyVisualRadiusScale: document.getElementById("anatomyVisualRadiusScale"),
+  anatomyVisualColor: document.getElementById("anatomyVisualColor"),
+  anatomyVisualThickness: document.getElementById("anatomyVisualThickness"),
+  anatomyVisualColorStart: document.getElementById("anatomyVisualColorStart"),
+  anatomyVisualColorEnd: document.getElementById("anatomyVisualColorEnd"),
+  anatomyVisualFill: document.getElementById("anatomyVisualFill"),
+  anatomyVisualStroke: document.getElementById("anatomyVisualStroke"),
+  anatomyVisualStrokeWidthScale: document.getElementById("anatomyVisualStrokeWidthScale"),
+  anatomyVisualMinimumStrokeWidth: document.getElementById("anatomyVisualMinimumStrokeWidth"),
+  anatomyVisualProfileAdd: document.getElementById("anatomyVisualProfileAdd"),
+  anatomyVisualProfileSave: document.getElementById("anatomyVisualProfileSave"),
+  anatomyVisualProfileRemove: document.getElementById("anatomyVisualProfileRemove"),
   anatomyExport: document.getElementById("anatomyExport"),
   anatomyImportFile: document.getElementById("anatomyImportFile"),
 };
@@ -136,6 +153,7 @@ let anatomySelectedJointId = null;
 let anatomySelectedSegmentId = null;
 let anatomySelectedSurfaceId = null;
 let anatomySelectedSymmetryPairKey = null;
+let anatomySelectedVisualProfileId = null;
 let pendingAnatomyRemovalId = null;
 
 let canvas = els.canvas;
@@ -553,10 +571,30 @@ function renderAnatomyPreview(bundle) {
     return;
   }
   els.anatomyPreviewInfo.textContent =
-    `Опорная поза: ${referencePose.label}. Показана XY-проекция; координата Z не отображается.`;
+    `Опорная поза: ${referencePose.label}. XY-проекция. Применены профили AnatomyBundle; Z не отображается.`;
 
+  const profiles = {
+    joints: new Map(bundle.visualProfiles.joints.map((profile) => [profile.id, profile])),
+    segments: new Map(bundle.visualProfiles.segments.map((profile) => [profile.id, profile])),
+    surfaces: new Map(bundle.visualProfiles.surfaces.map((profile) => [profile.id, profile])),
+  };
   const group = svgNode("g", { transform: "translate(0 1) scale(1 -1)" });
+  const defs = svgNode("defs");
+  bundle.anatomy.segments.forEach((segment, index) => {
+    const profile = segment.visualProfileId ? profiles.segments.get(segment.visualProfileId) : null;
+    if (!profile) return;
+    const gradient = svgNode("linearGradient", {
+      id: `anatomy-segment-gradient-${index}`,
+      x1: "0%", y1: "0%", x2: "100%", y2: "0%",
+    });
+    gradient.appendChild(svgNode("stop", { offset: "0%", "stop-color": profile.colorStart }));
+    gradient.appendChild(svgNode("stop", { offset: "100%", "stop-color": profile.colorEnd }));
+    defs.appendChild(gradient);
+  });
+  svg.appendChild(defs);
+
   for (const surface of bundle.anatomy.surfaces) {
+    const profile = surface.visualProfileId ? profiles.surfaces.get(surface.visualProfileId) : null;
     const points = surface.anchorJointIds.map((jointId) => {
       const point = referencePose.jointPositions[jointId];
       return `${point.x},${point.y}`;
@@ -565,11 +603,12 @@ function renderAnatomyPreview(bundle) {
       points,
       "data-surface-id": surface.id,
       "data-anchor-order": surface.anchorJointIds.join("|"),
-      fill: surface.closed ? "rgba(124,92,255,0.16)" : "none",
-      stroke: "#9a82ff",
-      "stroke-width": "0.004",
+      fill: profile ? profile.fill : (surface.closed ? "rgba(124,92,255,0.16)" : "none"),
+      stroke: profile?.stroke ?? "#9a82ff",
+      "stroke-width": profile ? Math.max(profile.strokeWidthScale, profile.minimumStrokeWidth / 768) : 0.004,
       "stroke-linejoin": "round",
       "stroke-linecap": "round",
+      "vector-effect": "non-scaling-stroke",
     });
     const title = svgNode("title");
     title.textContent = `${surface.id}: ${surface.anchorJointIds.join(" → ")}`;
@@ -577,29 +616,31 @@ function renderAnatomyPreview(bundle) {
     group.appendChild(shape);
   }
 
-  for (const segment of bundle.anatomy.segments) {
+  bundle.anatomy.segments.forEach((segment, index) => {
     const from = referencePose.jointPositions[segment.fromJointId];
     const to = referencePose.jointPositions[segment.toJointId];
+    const profile = segment.visualProfileId ? profiles.segments.get(segment.visualProfileId) : null;
     group.appendChild(svgNode("line", {
       x1: from.x, y1: from.y, x2: to.x, y2: to.y,
       "data-segment-id": segment.id,
-      stroke: "#9ba3b4",
-      "stroke-width": "0.004",
+      stroke: profile ? `url(#anatomy-segment-gradient-${index})` : "#9ba3b4",
+      "stroke-width": profile ? profile.thickness * 2 : 0.004,
       "stroke-linecap": "round",
     }));
-  }
+  });
 
   const rootId = bundle.anatomy.joints.find((joint) =>
     !bundle.anatomy.segments.some((segment) => segment.toJointId === joint.id)
   )?.id;
   for (const joint of bundle.anatomy.joints) {
     const point = referencePose.jointPositions[joint.id];
+    const profile = joint.visualProfileId ? profiles.joints.get(joint.visualProfileId) : null;
     const circle = svgNode("circle", {
       cx: point.x,
       cy: point.y,
-      r: joint.id === rootId ? "0.012" : "0.008",
+      r: profile ? profile.radius * profile.radiusScale : (joint.id === rootId ? 0.012 : 0.008),
       "data-joint-id": joint.id,
-      fill: joint.id === rootId ? "#f0d78a" : "#f0f0f2",
+      fill: profile?.color ?? (joint.id === rootId ? "#f0d78a" : "#f0f0f2"),
       stroke: "#282832",
       "stroke-width": "0.003",
     });
@@ -787,6 +828,56 @@ function renderAnatomyEditor() {
   els.anatomySurfaceRemove.disabled = !selectedSurface;
   els.anatomySurfaceSave.textContent = selectedSurface ? "Сохранить выбранную" : "Сохранить выбранную";
 
+  const profileType = els.anatomyVisualProfileType.value || "joints";
+  const profileCollection = bundle.visualProfiles[profileType] ?? [];
+  if (!profileCollection.some((profile) => profile.id === anatomySelectedVisualProfileId)) {
+    anatomySelectedVisualProfileId = profileCollection[0]?.id ?? null;
+  }
+  els.anatomyVisualProfileSelect.replaceChildren();
+  const newProfileOption = document.createElement("option");
+  newProfileOption.value = "";
+  newProfileOption.textContent = "Новый профиль";
+  newProfileOption.selected = !anatomySelectedVisualProfileId;
+  els.anatomyVisualProfileSelect.appendChild(newProfileOption);
+  for (const profile of profileCollection) {
+    const option = document.createElement("option");
+    option.value = profile.id;
+    option.textContent = profile.id;
+    option.selected = profile.id === anatomySelectedVisualProfileId;
+    els.anatomyVisualProfileSelect.appendChild(option);
+  }
+  const selectedVisualProfile = profileCollection.find((profile) => profile.id === anatomySelectedVisualProfileId);
+  els.anatomyVisualProfileId.value = selectedVisualProfile?.id ?? "";
+  els.anatomyVisualProfileId.disabled = Boolean(selectedVisualProfile);
+  const visualFields = {
+    kind: els.anatomyVisualKind,
+    radius: els.anatomyVisualRadius,
+    radiusScale: els.anatomyVisualRadiusScale,
+    color: els.anatomyVisualColor,
+    thickness: els.anatomyVisualThickness,
+    colorStart: els.anatomyVisualColorStart,
+    colorEnd: els.anatomyVisualColorEnd,
+    fill: els.anatomyVisualFill,
+    stroke: els.anatomyVisualStroke,
+    strokeWidthScale: els.anatomyVisualStrokeWidthScale,
+    minimumStrokeWidth: els.anatomyVisualMinimumStrokeWidth,
+  };
+  const fieldsByType = {
+    joints: ["kind", "radius", "radiusScale", "color"],
+    segments: ["kind", "thickness", "colorStart", "colorEnd"],
+    surfaces: ["fill", "stroke", "strokeWidthScale", "minimumStrokeWidth"],
+  };
+  for (const [field, input] of Object.entries(visualFields)) {
+    const visible = fieldsByType[profileType].includes(field);
+    input.closest("[data-visual-field]").hidden = !visible;
+    input.disabled = !visible;
+    const value = selectedVisualProfile?.[field];
+    input.value = value === undefined ? "" : String(value);
+  }
+  els.anatomyVisualProfileAdd.disabled = false;
+  els.anatomyVisualProfileSave.disabled = !selectedVisualProfile;
+  els.anatomyVisualProfileRemove.disabled = !selectedVisualProfile;
+
   const symmetryPairs = bundle.anatomy.symmetryPairs;
   const pairKey = (pair) => JSON.stringify([pair.aJointId, pair.bJointId]);
   if (!symmetryPairs.some((pair) => pairKey(pair) === anatomySelectedSymmetryPairKey)) {
@@ -850,6 +941,84 @@ function applyAnatomyEdit(operation, successMessage) {
   }
   renderAnatomyEditor();
   return true;
+}
+
+function visualProfileFromForm(profileType, current = {}) {
+  const definition = { ...current, id: current.id ?? els.anatomyVisualProfileId.value.trim() };
+  const fieldsByType = {
+    joints: ["kind", "radius", "radiusScale", "color"],
+    segments: ["kind", "thickness", "colorStart", "colorEnd"],
+    surfaces: ["fill", "stroke", "strokeWidthScale", "minimumStrokeWidth"],
+  };
+  const fieldInputs = {
+    kind: els.anatomyVisualKind,
+    radius: els.anatomyVisualRadius,
+    radiusScale: els.anatomyVisualRadiusScale,
+    color: els.anatomyVisualColor,
+    thickness: els.anatomyVisualThickness,
+    colorStart: els.anatomyVisualColorStart,
+    colorEnd: els.anatomyVisualColorEnd,
+    fill: els.anatomyVisualFill,
+    stroke: els.anatomyVisualStroke,
+    strokeWidthScale: els.anatomyVisualStrokeWidthScale,
+    minimumStrokeWidth: els.anatomyVisualMinimumStrokeWidth,
+  };
+  for (const field of fieldsByType[profileType]) {
+    const raw = fieldInputs[field].value.trim();
+    definition[field] = field === "kind" || field === "color" || field === "colorStart" ||
+      field === "colorEnd" || field === "fill" || field === "stroke"
+      ? raw
+      : Number(raw);
+  }
+  return definition;
+}
+
+function addAnatomyVisualProfile() {
+  const profileType = els.anatomyVisualProfileType.value;
+  const id = els.anatomyVisualProfileId.value.trim();
+  if (!id) {
+    setAnatomyStatus("Укажи стабильный ID визуального профиля.", true);
+    return;
+  }
+  const defaults = {
+    joints: { kind: "head", radius: 0.02, radiusScale: 1, color: "#c9957a" },
+    segments: { kind: "arm", thickness: 0.01, colorStart: "#f0cbb8", colorEnd: "#c4927c" },
+    surfaces: { fill: "rgba(150, 130, 200, 0.35)", stroke: "rgba(210, 200, 240, 0.7)", strokeWidthScale: 0.003, minimumStrokeWidth: 1 },
+  };
+  const profile = visualProfileFromForm(profileType, { id, ...defaults[profileType] });
+  anatomySelectedVisualProfileId = id;
+  applyAnatomyEdit({
+    type: "add-visual-profile",
+    profileType,
+    definition: profile,
+  }, "Визуальный профиль добавлен.");
+}
+
+function saveSelectedAnatomyVisualProfile() {
+  const profileType = els.anatomyVisualProfileType.value;
+  const current = anatomyBundle()?.visualProfiles[profileType].find((profile) =>
+    profile.id === anatomySelectedVisualProfileId
+  );
+  if (!current) return;
+  applyAnatomyEdit({
+    type: "update-visual-profile",
+    profileType,
+    definitionId: current.id,
+    definition: visualProfileFromForm(profileType, current),
+  }, "Визуальный профиль сохранён.");
+}
+
+function removeSelectedAnatomyVisualProfile() {
+  const profileType = els.anatomyVisualProfileType.value;
+  const collection = anatomyBundle()?.visualProfiles[profileType] ?? [];
+  const index = collection.findIndex((profile) => profile.id === anatomySelectedVisualProfileId);
+  if (index < 0) return;
+  anatomySelectedVisualProfileId = collection[index + 1]?.id ?? collection[index - 1]?.id ?? null;
+  applyAnatomyEdit({
+    type: "remove-visual-profile",
+    profileType,
+    definitionId: collection[index].id,
+  }, "Визуальный профиль удалён.");
 }
 
 function parseSurfaceAnchors() {
@@ -1524,6 +1693,17 @@ function attachListeners() {
     renderAnatomyEditor();
   });
   els.anatomySaveSegment.addEventListener("click", saveSelectedAnatomySegment);
+  els.anatomyVisualProfileType.addEventListener("change", () => {
+    anatomySelectedVisualProfileId = null;
+    renderAnatomyEditor();
+  });
+  els.anatomyVisualProfileSelect.addEventListener("change", (event) => {
+    anatomySelectedVisualProfileId = event.target.value || null;
+    renderAnatomyEditor();
+  });
+  els.anatomyVisualProfileAdd.addEventListener("click", addAnatomyVisualProfile);
+  els.anatomyVisualProfileSave.addEventListener("click", saveSelectedAnatomyVisualProfile);
+  els.anatomyVisualProfileRemove.addEventListener("click", removeSelectedAnatomyVisualProfile);
   els.anatomySurfaceSelect.addEventListener("change", (event) => {
     anatomySelectedSurfaceId = event.target.value || null;
     renderAnatomyEditor();
