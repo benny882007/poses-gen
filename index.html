@@ -132,11 +132,17 @@ button.reset-rot { background: rgba(255,255,255,0.08); color: var(--muted); font
         <label class="field">Сегмент (родитель → сустав)
           <select id="anatomySegmentSelect"></select>
         </label>
+        <label class="field">Визуальный профиль сустава
+          <select id="anatomyJointProfile"></select>
+        </label>
         <label class="field">Роль сегмента
           <input id="anatomySegmentRole" type="text" maxlength="80" placeholder="Например: forearm, wing-bone" />
         </label>
         <label class="field">Длина (опционально, в единицах позы)
           <input id="anatomySegmentLength" type="number" min="0.000001" step="any" placeholder="Не задана" />
+        </label>
+        <label class="field">Визуальный профиль сегмента
+          <select id="anatomySegmentProfile"></select>
         </label>
         <button id="anatomySaveSegment" type="button">Сохранить сегмент</button>
         <p class="sec-title" style="margin-top:12px">Ограничение выбранной ветви</p>
