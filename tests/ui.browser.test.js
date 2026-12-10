@@ -1423,7 +1423,7 @@ test("anatomy visual profiles can be edited, assigned, and rendered in the diagn
 
   await page.locator("#anatomyVisualProfileSelect").selectOption("ui-joint-style");
   await page.locator("#anatomyVisualProfileRemove").click();
-  assert.match(await page.locator("#anatomyStatus").innerText(), /referenced|использ|ссыла/i);
+  assert.match(await page.locator("#anatomyStatus").innerText(), /reference|использ|ссыла/i);
   assert.equal(await page.locator("#anatomyVisualProfileSelect option[value='ui-joint-style']").count(), 1);
   assert.deepEqual(errors, []);
   await page.close();
