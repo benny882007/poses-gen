@@ -1424,7 +1424,7 @@ test("anatomy diagnostic preview covers geometry and profile references for all 
       const profile = bundle.visualProfiles.segments.find((entry) => entry.id === segment.visualProfileId);
       assert.ok(profile, item.id + " missing segment profile " + segment.id);
       assert.equal(Number(line["stroke-width"]), profile.thickness * 2, item.id + " segment profile width " + segment.id);
-      const gradientId = line.stroke.match(/^url\\(#([^)]*)\\)$/)?.[1];
+      const gradientId = line.stroke.match(/^url\(#([^)]*)\)$/)?.[1];
       assert.ok(gradientId, item.id + " missing segment gradient reference " + segment.id);
       const gradient = gradientById.get(gradientId);
       assert.ok(gradient, item.id + " missing segment gradient definition " + segment.id);
