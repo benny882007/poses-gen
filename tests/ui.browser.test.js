@@ -1671,3 +1671,44 @@ test("anatomy constructor autosaves to IndexedDB and restores the bundle after r
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("anatomy autosave keeps separate working copies when switching built-in species", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor > summary").click();
+
+  await page.locator("#anatomyJointSelect").selectOption("head");
+  await page.locator("#anatomyJointLabel").fill("Human saved head");
+  await page.locator("#anatomySaveJoint").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#anatomyStatus")?.textContent.includes("Локально сохранено"),
+  );
+
+  await page.locator("#speciesBtns button").filter({ hasText: /^Дракон$/ }).click();
+  await page.waitForFunction(() =>
+    document.querySelector("#anatomyStatus")?.textContent.includes("Локального проекта пока нет"),
+  );
+  await page.locator("#anatomyJointSelect").selectOption("head");
+  await page.locator("#anatomyJointLabel").fill("Dragon saved head");
+  await page.locator("#anatomySaveJoint").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#anatomyStatus")?.textContent.includes("Локально сохранено"),
+  );
+
+  await page.locator("#speciesBtns button").filter({ hasText: /^Человек$/ }).click();
+  await page.waitForFunction(() =>
+    document.querySelector("#anatomyStatus")?.textContent.includes("восстановлен"),
+  );
+  await page.locator("#anatomyJointSelect").selectOption("head");
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Human saved head");
+
+  await page.locator("#speciesBtns button").filter({ hasText: /^Дракон$/ }).click();
+  await page.waitForFunction(() =>
+    document.querySelector("#anatomyStatus")?.textContent.includes("восстановлен"),
+  );
+  await page.locator("#anatomyJointSelect").selectOption("head");
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Dragon saved head");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
