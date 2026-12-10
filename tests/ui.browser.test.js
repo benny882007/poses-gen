@@ -1628,3 +1628,46 @@ test("anatomy preview recalculates pixel-based surface strokes when resized", as
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("anatomy constructor autosaves to IndexedDB and restores the bundle after reload", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor > summary").click();
+
+  const joints = page.locator("#anatomyJointSelect");
+  await joints.selectOption("head");
+  await page.locator("#anatomyJointLabel").fill("Persisted anatomy head");
+  await page.locator("#anatomySaveJoint").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#anatomyStatus")?.textContent.includes("Локально сохранено"),
+  );
+
+  const stored = await page.evaluate(async () => {
+    return await new Promise((resolve, reject) => {
+      const request = indexedDB.open("pose-studio", 1);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const transaction = db.transaction("projects", "readonly");
+        const read = transaction.objectStore("projects").get("anatomy:human");
+        read.onsuccess = () => resolve(read.result);
+        read.onerror = () => reject(read.error);
+      };
+    });
+  });
+  assert.equal(stored.formatVersion, 1);
+  assert.equal(stored.bundle.anatomy.joints.find((joint) => joint.id === "head").label,
+    "Persisted anatomy head");
+
+  await page.reload();
+  await page.locator("#anatomyEditor > summary").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#anatomyStatus")?.textContent.includes("восстановлен"),
+  );
+  await page.locator("#anatomyJointSelect").selectOption("head");
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Persisted anatomy head");
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), false);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
