@@ -610,10 +610,9 @@ function renderAnatomyPreview(bundle) {
       "data-anchor-order": surface.anchorJointIds.join("|"),
       fill: profile ? profile.fill : (surface.closed ? "rgba(124,92,255,0.16)" : "none"),
       stroke: profile?.stroke ?? "#9a82ff",
-      "stroke-width": profile ? Math.max(profile.strokeWidthScale, profile.minimumStrokeWidth / 768) : 0.004,
+      "stroke-width": profile ? Math.max(profile.strokeWidthScale, profile.minimumStrokeWidth / (svg.clientWidth || 768)) : 0.004,
       "stroke-linejoin": "round",
       "stroke-linecap": "round",
-      "vector-effect": "non-scaling-stroke",
     });
     const title = svgNode("title");
     title.textContent = `${surface.id}: ${surface.anchorJointIds.join(" → ")}`;
