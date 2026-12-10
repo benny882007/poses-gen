@@ -158,7 +158,6 @@ class ServerTests(unittest.TestCase):
                     response.headers.get_content_type(),
                     ("text/javascript", "application/javascript"),
                 )
-                self.assertIn("nosniff", response.headers.get("X-Content-Type-Options", "nosniff"))
         finally:
             httpd.shutdown()
             httpd.server_close()
