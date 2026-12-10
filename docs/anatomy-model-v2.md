@@ -1054,7 +1054,7 @@ tryDragAnatomyJoint(anatomy, referencePose, currentPose, jointId, targetX, targe
 - Отображаются все joints, directed segments и surfaces.
 - Координаты X/Y используются как нормализованная 2D-проекция; Z намеренно не отображается.
 - Surface anchors отображаются строго в порядке anchorJointIds. Закрытая поверхность рисуется polygon, открытая — polyline.
-- Для суставов и сегментов используются нейтральные диагностические маркеры. Preview не интерпретирует renderer-specific visualProfiles и не пытается имитировать манекен.
+- Для суставов, сегментов и поверхностей применяются назначенные renderer v1 visualProfiles; при отсутствии профиля используются нейтральные диагностические значения. Preview не пытается имитировать полноценный манекен, освещение, перспективу или mesh renderer.
 - Preview обновляется после успешных операций конструктора, импорта, Undo и Redo.
 - Preview изолирован от основного canvas, legacy pose solver, localStorage и экспорта позы.
 
