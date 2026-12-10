@@ -17,7 +17,7 @@ function isValidVisualColor(value) {
   if (typeof value !== "string") return false;
   const color = value.trim();
   if (/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)) return true;
-  const match = color.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(0|1|0?\.\d+))?\s*\)$/i);
+  const match = color.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(0|1(?:\.0+)?|0?\.\d+))?\s*\)$/i);
   if (!match) return false;
   const channels = match.slice(1, 4).map(Number);
   if (channels.some((channel) => channel < 0 || channel > 255)) return false;
