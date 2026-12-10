@@ -11,6 +11,71 @@ function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+const VISUAL_KINDS = new Set(["head", "torso", "arm", "leg", "tail", "wing", "fin", "snout"]);
+
+function isValidVisualColor(value) {
+  if (typeof value !== "string") return false;
+  const color = value.trim();
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)) return true;
+  const match = color.match(/^rgba?\\(\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})(?:\\s*,\\s*(0|1|0?\\.\\d+))?\\s*\\)$/i);
+  if (!match) return false;
+  const channels = match.slice(1, 4).map(Number);
+  if (channels.some((channel) => channel < 0 || channel > 255)) return false;
+  if (color.toLowerCase().startsWith("rgba(") && match[4] === undefined) return false;
+  if (color.toLowerCase().startsWith("rgb(") && match[4] !== undefined) return false;
+  return match[4] === undefined || (Number(match[4]) >= 0 && Number(match[4]) <= 1);
+}
+
+/**
+ * Validate the renderer v1 payload for one typed visual profile.
+ * Extra properties are retained for forward-compatible extensions.
+ */
+export function validateVisualProfile(profile, profileType) {
+  const errors = [];
+  const add = (code, field, message) => errors.push({
+    code,
+    path: "$." + field,
+    message,
+  });
+  if (!isRecord(profile)) {
+    return { valid: false, errors: [{ code: "INVALID_VISUAL_PROFILE", path: "$", message: "Expected a visual profile object." }] };
+  }
+  if (!isNonEmptyString(profile.id)) {
+    add("INVALID_VISUAL_PROFILE_ID", "id", "Expected a non-empty profile ID.");
+  }
+  const requireNumber = (field, min, max, inclusiveMin = false) => {
+    const value = profile[field];
+    if (!Number.isFinite(value) || (inclusiveMin ? value < min : value <= min) || value > max) {
+      add("INVALID_VISUAL_PROFILE_NUMBER", field, `Expected a finite number ${inclusiveMin ? "≥" : ">"} ${min} and ≤ ${max}.`);
+    }
+  };
+  const requireColor = (field) => {
+    if (!isValidVisualColor(profile[field])) {
+      add("INVALID_VISUAL_PROFILE_COLOR", field, "Expected a supported hex, rgb(), or rgba() color.");
+    }
+  };
+
+  if (profileType === "joints") {
+    if (!VISUAL_KINDS.has(profile.kind)) add("INVALID_VISUAL_PROFILE_KIND", "kind", "Unknown joint visual kind.");
+    requireNumber("radius", 0, 0.2);
+    requireNumber("radiusScale", 0, 10);
+    requireColor("color");
+  } else if (profileType === "segments") {
+    if (!VISUAL_KINDS.has(profile.kind)) add("INVALID_VISUAL_PROFILE_KIND", "kind", "Unknown segment visual kind.");
+    requireNumber("thickness", 0, 0.1);
+    requireColor("colorStart");
+    requireColor("colorEnd");
+  } else if (profileType === "surfaces") {
+    requireColor("fill");
+    requireColor("stroke");
+    requireNumber("strokeWidthScale", 0, 0.1);
+    requireNumber("minimumStrokeWidth", 0, 64, true);
+  } else {
+    add("INVALID_VISUAL_PROFILE_TYPE", "profileType", "Profile type must be joints, segments, or surfaces.");
+  }
+  return { valid: errors.length === 0, errors };
+}
+
 /**
  * Validate the structural contract of an AnatomyDefinition.
  * This function is deliberately pure: it never normalizes or mutates input.
@@ -436,6 +501,10 @@ export function validateAnatomyBundle(bundle) {
       }
       profileIds[collection].add(profile.id);
       globalProfileIds.add(profile.id);
+      const profileValidation = validateVisualProfile(profile, collection);
+      for (const error of profileValidation.errors) {
+        add(error.code, profilePath + error.path.slice(1), error.message);
+      }
     }
   }
 
