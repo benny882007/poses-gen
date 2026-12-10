@@ -181,7 +181,15 @@ function init() {
     const bundle = anatomyBundle();
     if (bundle) renderAnatomyPreview(bundle);
   });
-  if (els.anatomyPreview) anatomyPreviewObserver.observe(els.anatomyPreview);
+  if (els.anatomyPreview) {
+    anatomyPreviewObserver.observe(els.anatomyPreview);
+    const previewDetails = els.anatomyPreview.closest("details");
+    previewDetails?.addEventListener("toggle", () => {
+      if (!previewDetails.open) return;
+      const bundle = anatomyBundle();
+      if (bundle) renderAnatomyPreview(bundle);
+    });
+  }
 }
 
 // ---------- Persistence ----------
