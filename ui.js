@@ -55,6 +55,7 @@ const els = {
   anatomyJointLabel: document.getElementById("anatomyJointLabel"),
   anatomyJointRole: document.getElementById("anatomyJointRole"),
   anatomyJointSide: document.getElementById("anatomyJointSide"),
+  anatomyJointProfile: document.getElementById("anatomyJointProfile"),
   anatomySaveJoint: document.getElementById("anatomySaveJoint"),
   anatomyRemoveJoint: document.getElementById("anatomyRemoveJoint"),
   anatomySurfaceSelect: document.getElementById("anatomySurfaceSelect"),
@@ -75,6 +76,7 @@ const els = {
   anatomySegmentSelect: document.getElementById("anatomySegmentSelect"),
   anatomySegmentRole: document.getElementById("anatomySegmentRole"),
   anatomySegmentLength: document.getElementById("anatomySegmentLength"),
+  anatomySegmentProfile: document.getElementById("anatomySegmentProfile"),
   anatomySaveSegment: document.getElementById("anatomySaveSegment"),
   anatomyConstraintContext: document.getElementById("anatomyConstraintContext"),
   anatomyConstraintType: document.getElementById("anatomyConstraintType"),
@@ -686,6 +688,19 @@ function renderAnatomyEditor() {
   els.anatomyJointLabel.value = selected?.label ?? "";
   els.anatomyJointRole.value = selected?.role ?? "";
   els.anatomyJointSide.value = selected?.side ?? "center";
+  els.anatomyJointProfile.replaceChildren();
+  const noJointProfile = document.createElement("option");
+  noJointProfile.value = "";
+  noJointProfile.textContent = "Без профиля";
+  els.anatomyJointProfile.appendChild(noJointProfile);
+  for (const profile of bundle.visualProfiles.joints) {
+    const option = document.createElement("option");
+    option.value = profile.id;
+    option.textContent = profile.id;
+    els.anatomyJointProfile.appendChild(option);
+  }
+  els.anatomyJointProfile.value = selected?.visualProfileId ?? "";
+  els.anatomyJointProfile.disabled = !selected;
   els.anatomySaveJoint.disabled = !selected;
   const oldParentId = selected ? anatomyJointParent(bundle, selected.id) : null;
   const subtree = new Set();
@@ -757,6 +772,19 @@ function renderAnatomyEditor() {
   const selectedSegment = bundle.anatomy.segments.find((segment) => segment.id === anatomySelectedSegmentId);
   els.anatomySegmentRole.value = selectedSegment?.role ?? "";
   els.anatomySegmentLength.value = selectedSegment?.length ?? "";
+  els.anatomySegmentProfile.replaceChildren();
+  const noSegmentProfile = document.createElement("option");
+  noSegmentProfile.value = "";
+  noSegmentProfile.textContent = "Без профиля";
+  els.anatomySegmentProfile.appendChild(noSegmentProfile);
+  for (const profile of bundle.visualProfiles.segments) {
+    const option = document.createElement("option");
+    option.value = profile.id;
+    option.textContent = profile.id;
+    els.anatomySegmentProfile.appendChild(option);
+  }
+  els.anatomySegmentProfile.value = selectedSegment?.visualProfileId ?? "";
+  els.anatomySegmentProfile.disabled = !selectedSegment;
   els.anatomySegmentRole.disabled = !selectedSegment;
   els.anatomySegmentLength.disabled = !selectedSegment;
   els.anatomySaveSegment.disabled = !selectedSegment;
@@ -846,6 +874,11 @@ function renderAnatomyEditor() {
     option.selected = profile.id === anatomySelectedVisualProfileId;
     els.anatomyVisualProfileSelect.appendChild(option);
   }
+  const profileDefaults = {
+    joints: { kind: "head", radius: 0.02, radiusScale: 1, color: "#c9957a" },
+    segments: { kind: "arm", thickness: 0.01, colorStart: "#f0cbb8", colorEnd: "#c4927c" },
+    surfaces: { fill: "rgba(150, 130, 200, 0.35)", stroke: "rgba(210, 200, 240, 0.7)", strokeWidthScale: 0.003, minimumStrokeWidth: 1 },
+  };
   const selectedVisualProfile = profileCollection.find((profile) => profile.id === anatomySelectedVisualProfileId);
   els.anatomyVisualProfileId.value = selectedVisualProfile?.id ?? "";
   els.anatomyVisualProfileId.disabled = Boolean(selectedVisualProfile);
@@ -871,7 +904,7 @@ function renderAnatomyEditor() {
     const visible = fieldsByType[profileType].includes(field);
     input.closest("[data-visual-field]").hidden = !visible;
     input.disabled = !visible;
-    const value = selectedVisualProfile?.[field];
+    const value = selectedVisualProfile?.[field] ?? profileDefaults[profileType][field];
     input.value = value === undefined ? "" : String(value);
   }
   els.anatomyVisualProfileAdd.disabled = false;
@@ -980,12 +1013,7 @@ function addAnatomyVisualProfile() {
     setAnatomyStatus("Укажи стабильный ID визуального профиля.", true);
     return;
   }
-  const defaults = {
-    joints: { kind: "head", radius: 0.02, radiusScale: 1, color: "#c9957a" },
-    segments: { kind: "arm", thickness: 0.01, colorStart: "#f0cbb8", colorEnd: "#c4927c" },
-    surfaces: { fill: "rgba(150, 130, 200, 0.35)", stroke: "rgba(210, 200, 240, 0.7)", strokeWidthScale: 0.003, minimumStrokeWidth: 1 },
-  };
-  const profile = visualProfileFromForm(profileType, { id, ...defaults[profileType] });
+  const profile = visualProfileFromForm(profileType, { id });
   anatomySelectedVisualProfileId = id;
   applyAnatomyEdit({
     type: "add-visual-profile",
@@ -1132,6 +1160,8 @@ function saveSelectedAnatomyJoint() {
   if (role) definition.role = role;
   else delete definition.role;
   definition.side = els.anatomyJointSide.value;
+  if (els.anatomyJointProfile.value) definition.visualProfileId = els.anatomyJointProfile.value;
+  else delete definition.visualProfileId;
   applyAnatomyEdit(
     { type: "update-joint", jointId: current.id, definition },
     "Параметры сустава обновлены.",
@@ -1202,6 +1232,8 @@ function saveSelectedAnatomySegment() {
   const role = els.anatomySegmentRole.value.trim();
   if (role) definition.role = role;
   else delete definition.role;
+  if (els.anatomySegmentProfile.value) definition.visualProfileId = els.anatomySegmentProfile.value;
+  else delete definition.visualProfileId;
   const rawLength = els.anatomySegmentLength.value.trim();
   if (rawLength) {
     const length = Number(rawLength);
