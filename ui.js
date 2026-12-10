@@ -1486,6 +1486,9 @@ async function importAnatomyBundleFile(event) {
   const file = input.files?.[0];
   if (!file) return;
 
+  // A pending autosave may finish after the import result and overwrite its status.
+  anatomySaveSequence += 1;
+
   try {
     if (file.size > 10 * 1024 * 1024) {
       setAnatomyStatus("Файл слишком большой. Максимальный размер — 10 МБ.", true);
