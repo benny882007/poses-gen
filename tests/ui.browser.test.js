@@ -1340,3 +1340,91 @@ test("anatomy reference preview renders all joints, segments, and ordered dragon
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+
+test("anatomy visual profiles can be edited, assigned, and rendered in the diagnostic preview", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor > summary").click();
+
+  async function exportBundle() {
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#anatomyExport").click();
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  }
+
+  await page.locator("#anatomyVisualProfileSelect").selectOption("");
+  await page.locator("#anatomyVisualProfileId").fill("ui-joint-style");
+  await page.locator("#anatomyVisualRadius").fill("0.03");
+  await page.locator("#anatomyVisualRadiusScale").fill("1.5");
+  await page.locator("#anatomyVisualColor").fill("#123456");
+  await page.locator("#anatomyVisualProfileAdd").click();
+  let bundle = await exportBundle();
+  assert.deepEqual(bundle.visualProfiles.joints.find((item) => item.id === "ui-joint-style"), {
+    id: "ui-joint-style", kind: "head", radius: 0.03, radiusScale: 1.5, color: "#123456",
+  });
+
+  await page.locator("#anatomyJointSelect").selectOption("head");
+  await page.locator("#anatomyJointProfile").selectOption("ui-joint-style");
+  await page.locator("#anatomySaveJoint").click();
+  assert.equal(await page.locator("#anatomyPreview [data-joint-id='head']").getAttribute("fill"), "#123456");
+  assert.equal(await page.locator("#anatomyPreview [data-joint-id='head']").getAttribute("r"), "0.045");
+
+  await page.locator("#anatomyVisualProfileType").selectOption("segments");
+  await page.locator("#anatomyVisualProfileSelect").selectOption("");
+  await page.locator("#anatomyVisualProfileId").fill("ui-segment-style");
+  await page.locator("#anatomyVisualKind").selectOption("wing");
+  await page.locator("#anatomyVisualThickness").fill("0.015");
+  await page.locator("#anatomyVisualColorStart").fill("#010203");
+  await page.locator("#anatomyVisualColorEnd").fill("#aabbcc");
+  await page.locator("#anatomyVisualProfileAdd").click();
+  await page.locator("#anatomySegmentSelect").selectOption("segment:head");
+  await page.locator("#anatomySegmentProfile").selectOption("ui-segment-style");
+  await page.locator("#anatomySaveSegment").click();
+  const segment = await page.locator("#anatomyPreview [data-segment-id='segment:head']").getAttribute("stroke");
+  assert.match(segment, /anatomy-segment-gradient/);
+  assert.equal(await page.locator("#anatomyPreview defs linearGradient stop").count() > 0, true);
+
+  await page.locator("#anatomyVisualProfileType").selectOption("surfaces");
+  await page.locator("#anatomyVisualProfileSelect").selectOption("");
+  await page.locator("#anatomyVisualProfileId").fill("ui-surface-style");
+  await page.locator("#anatomyVisualFill").fill("rgba(10, 20, 30, 0.4)");
+  await page.locator("#anatomyVisualStroke").fill("#abcdef");
+  await page.locator("#anatomyVisualStrokeWidthScale").fill("0.004");
+  await page.locator("#anatomyVisualMinimumStrokeWidth").fill("2");
+  await page.locator("#anatomyVisualProfileAdd").click();
+
+  await page.locator("#anatomySurfaceSelect").selectOption("");
+  await page.locator("#anatomySurfaceId").fill("ui-test-surface");
+  await page.locator("#anatomySurfaceAnchors").fill("pelvis\\nneck\\nhead");
+  await page.locator("#anatomySurfaceProfile").selectOption("ui-surface-style");
+  await page.locator("#anatomySurfaceAdd").click();
+  const surface = page.locator("#anatomyPreview [data-surface-id='ui-test-surface']");
+  assert.equal(await surface.getAttribute("fill"), "rgba(10, 20, 30, 0.4)");
+  assert.equal(await surface.getAttribute("stroke"), "#abcdef");
+
+  bundle = await exportBundle();
+  assert.equal(validateAnatomyBundle(bundle).valid, true);
+  assert.equal(bundle.anatomy.joints.find((item) => item.id === "head").visualProfileId, "ui-joint-style");
+  assert.equal(bundle.anatomy.segments.find((item) => item.id === "segment:head").visualProfileId, "ui-segment-style");
+  assert.equal(bundle.anatomy.surfaces.find((item) => item.id === "ui-test-surface").visualProfileId, "ui-surface-style");
+
+  await page.locator("#anatomyVisualProfileType").selectOption("joints");
+  await page.locator("#anatomyVisualProfileSelect").selectOption("ui-joint-style");
+  await page.locator("#anatomyVisualRadius").fill("0");
+  await page.locator("#anatomyVisualProfileSave").click();
+  assert.match(await page.locator("#anatomyStatus").innerText(), /finite number|конечн|радиус/i);
+  bundle = await exportBundle();
+  assert.equal(bundle.visualProfiles.joints.find((item) => item.id === "ui-joint-style").radius, 0.03);
+
+  await page.locator("#anatomyVisualProfileSelect").selectOption("ui-joint-style");
+  await page.locator("#anatomyVisualProfileRemove").click();
+  assert.match(await page.locator("#anatomyStatus").innerText(), /referenced|использ|ссыла/i);
+  assert.equal(await page.locator("#anatomyVisualProfileSelect option[value='ui-joint-style']").count(), 1);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
