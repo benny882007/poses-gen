@@ -4,6 +4,7 @@ import { createHistory } from "./history.js";
 import { convertLegacySpecies } from "./legacy-anatomy-converter.js";
 import { createAnatomyWorkspace } from "./anatomy-workspace.js";
 import { validateAnatomyBundle } from "./anatomy-model.js";
+import { createProjectStorage } from "./project-storage.js";
 import {
   restLengths,
   flipPose,
@@ -121,6 +122,7 @@ const els = {
   anatomyVisualProfileAdd: document.getElementById("anatomyVisualProfileAdd"),
   anatomyVisualProfileSave: document.getElementById("anatomyVisualProfileSave"),
   anatomyVisualProfileRemove: document.getElementById("anatomyVisualProfileRemove"),
+  anatomyEditorPanel: document.getElementById("anatomyEditor"),
   anatomyExport: document.getElementById("anatomyExport"),
   anatomyImportFile: document.getElementById("anatomyImportFile"),
 };
@@ -151,6 +153,11 @@ let dragChanged = false;
 let editorHistory = null;
 let historyGroupActive = false;
 let anatomyWorkspace = null;
+const projectStorage = createProjectStorage();
+let anatomyProjectId = null;
+let anatomyPersistenceState = "idle";
+let anatomyPersistenceGeneration = 0;
+let anatomySaveSequence = 0;
 let anatomySelectedJointId = null;
 let anatomySelectedSegmentId = null;
 let anatomySelectedSurfaceId = null;
@@ -167,6 +174,7 @@ function init() {
   loadStored();
   resetEditorHistory();
   resetAnatomyWorkspace();
+  restoreAnatomyWorkspace();
   renderSpecies();
   renderPresets();
   updateSizeSelect();
@@ -491,6 +499,7 @@ function loadSpecies(id) {
   setStatus(spec.blurb);
   active = null;
   resetAnatomyWorkspace();
+  restoreAnatomyWorkspace();
   renderSpecies();
   renderPresets();
   updateRotationUI();
@@ -539,6 +548,83 @@ function resetAnatomyWorkspace() {
   });
   anatomySelectedJointId = converted.anatomy.joints[0]?.id ?? null;
   renderAnatomyEditor();
+}
+
+function anatomyProjectKey() {
+  // The editor currently resets its draft when the built-in species changes.
+  // Keep one hidden autosave slot per built-in species; this is not a project library UI.
+  return `anatomy:${speciesId}`;
+}
+
+async function restoreAnatomyWorkspace() {
+  const generation = ++anatomyPersistenceGeneration;
+  const projectId = anatomyProjectKey();
+  anatomyProjectId = projectId;
+  anatomyPersistenceState = "loading";
+  if (els.anatomyEditorPanel) els.anatomyEditorPanel.inert = true;
+  setAnatomyStatus("Проверка локального проекта…");
+
+  const result = await projectStorage.load(projectId);
+  if (generation !== anatomyPersistenceGeneration || projectId !== anatomyProjectKey()) return;
+
+  if (result.status === "loaded") {
+    try {
+      const restoredWorkspace = createAnatomyWorkspace(result.envelope.bundle);
+      anatomyWorkspace = restoredWorkspace;
+      anatomySelectedJointId = result.envelope.bundle.anatomy.joints[0]?.id ?? null;
+      pendingAnatomyRemovalId = null;
+      anatomyPersistenceState = "ready";
+      setAnatomyStatus(`Локальный проект «${result.envelope.bundle.anatomy.label}» восстановлен.`);
+    } catch (error) {
+      anatomyPersistenceState = "blocked";
+      setAnatomyStatus(`Локальный проект не восстановлен и не будет перезаписан: ${error.message}`, true);
+    }
+  } else if (result.status === "empty") {
+    anatomyPersistenceState = "ready";
+    setAnatomyStatus("Локального проекта пока нет. Изменения конструктора будут сохраняться автоматически.");
+  } else if (result.status === "blocked") {
+    anatomyPersistenceState = "blocked";
+    const detail = result.errors?.[0]?.message ?? "неизвестная ошибка проверки";
+    setAnatomyStatus(`Сохранение найдено, но его формат или данные не поддерживаются (${detail}). Оно защищено от перезаписи; экспортируйте текущую копию или импортируйте проверенный проект.`, true);
+  } else {
+    anatomyPersistenceState = "unavailable";
+    setAnatomyStatus(`Локальное хранилище недоступно: ${result.error ?? "ошибка IndexedDB"}. Редактор продолжит работу в памяти; используйте JSON-экспорт.`, true);
+  }
+
+  renderAnatomyEditor();
+  if (els.anatomyEditorPanel) els.anatomyEditorPanel.inert = false;
+}
+
+async function persistAnatomyWorkspace(successMessage, options = {}) {
+  const bundle = anatomyBundle();
+  if (!bundle || !anatomyProjectId) return;
+  if (anatomyPersistenceState === "loading") return;
+  if (anatomyPersistenceState === "unavailable") {
+    setAnatomyStatus(`${successMessage} Не сохранено: IndexedDB недоступна. Экспортируйте AnatomyBundle JSON.`, true);
+    return;
+  }
+  if (anatomyPersistenceState === "blocked" && options.allowReplaceInvalid !== true) {
+    setAnatomyStatus(`${successMessage} Автосохранение заблокировано, чтобы не затереть неподдерживаемое сохранение. Сначала экспортируйте или импортируйте проверенный JSON.`, true);
+    return;
+  }
+
+  const sequence = ++anatomySaveSequence;
+  const projectId = anatomyProjectId;
+  setAnatomyStatus(`${successMessage} Сохранение…`);
+  const result = await projectStorage.save(projectId, bundle, {
+    allowReplaceInvalid: options.allowReplaceInvalid === true,
+  });
+  if (sequence !== anatomySaveSequence || projectId !== anatomyProjectId) return;
+
+  if (result.status === "saved") {
+    anatomyPersistenceState = "ready";
+    setAnatomyStatus(`${successMessage} Локально сохранено.`);
+  } else if (result.status === "blocked") {
+    anatomyPersistenceState = "blocked";
+    setAnatomyStatus(`${successMessage} Сохранение защищено от перезаписи. Экспортируйте данные и проверьте формат.`, true);
+  } else {
+    setAnatomyStatus(`${successMessage} Не удалось сохранить локально: ${result.error ?? result.errors?.[0]?.message ?? result.status}. Изменения пока находятся в памяти; экспортируйте JSON.`, true);
+  }
 }
 
 function anatomyBundle() {
@@ -984,11 +1070,12 @@ function applyAnatomyEdit(operation, successMessage) {
     return false;
   }
   if (result.recorded) {
-    setAnatomyStatus(successMessage);
+    renderAnatomyEditor();
+    persistAnatomyWorkspace(successMessage);
   } else {
     setAnatomyStatus("Изменений нет.");
+    renderAnatomyEditor();
   }
-  renderAnatomyEditor();
   return true;
 }
 
@@ -1425,7 +1512,10 @@ async function importAnatomyBundleFile(event) {
     anatomySelectedJointId = nextBundle.anatomy.joints[0]?.id ?? null;
     pendingAnatomyRemovalId = null;
     renderAnatomyEditor();
-    setAnatomyStatus(`Загружена анатомия «${nextBundle.anatomy.label}». История конструктора сброшена.`);
+    anatomyPersistenceState = anatomyPersistenceState === "unavailable" ? "unavailable" : anatomyPersistenceState;
+    persistAnatomyWorkspace(`Загружена анатомия «${nextBundle.anatomy.label}». История конструктора сброшена.`, {
+      allowReplaceInvalid: true,
+    });
   } catch (error) {
     setAnatomyStatus(
       `Не удалось импортировать AnatomyBundle: ${error?.message || "ошибка чтения файла"}. Текущая сессия не изменена.`,
@@ -1472,8 +1562,8 @@ function undoAnatomyEdit() {
   if (!restored.anatomy.joints.some((joint) => joint.id === anatomySelectedJointId)) {
     anatomySelectedJointId = restored.anatomy.joints[0]?.id ?? null;
   }
-  setAnatomyStatus("Изменение анатомии отменено.");
   renderAnatomyEditor();
+  persistAnatomyWorkspace("Изменение анатомии отменено.");
 }
 
 function redoAnatomyEdit() {
@@ -1482,8 +1572,8 @@ function redoAnatomyEdit() {
   if (!restored.anatomy.joints.some((joint) => joint.id === anatomySelectedJointId)) {
     anatomySelectedJointId = restored.anatomy.joints[0]?.id ?? null;
   }
-  setAnatomyStatus("Изменение анатомии повторено.");
   renderAnatomyEditor();
+  persistAnatomyWorkspace("Изменение анатомии повторено.");
 }
 
 // ---------- Canvas fit ----------
