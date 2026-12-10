@@ -1342,6 +1342,114 @@ test("anatomy reference preview renders all joints, segments, and ordered dragon
 });
 
 
+test("anatomy diagnostic preview covers geometry and profile references for all built-in species", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor > summary").click();
+
+  for (const item of SPECIES) {
+    if (item.id !== "human") {
+      await page.locator("#speciesBtns button").filter({ hasText: item.label }).click();
+    }
+
+    const converted = convertLegacySpecies(item);
+    assert.equal(converted.valid, true, item.id + " should convert: " + JSON.stringify(converted.errors));
+    const bundle = {
+      anatomy: converted.anatomy,
+      poses: converted.poses,
+      visualProfiles: converted.visualProfiles,
+    };
+    assert.equal(validateAnatomyBundle(bundle).valid, true, item.id + " bundle should validate");
+    const referencePose = bundle.poses.find((pose) => pose.id === bundle.anatomy.referencePoseId);
+    assert.ok(referencePose, item.id + " should have a reference pose");
+
+    const rendered = await page.locator("#anatomyPreview").evaluate((svg) => {
+      const attrs = (node, names) => Object.fromEntries(names.map((name) => [name, node.getAttribute(name)]));
+      return {
+        joints: [...svg.querySelectorAll("[data-joint-id]")].map((node) =>
+          attrs(node, ["data-joint-id", "cx", "cy", "r", "fill"])
+        ),
+        segments: [...svg.querySelectorAll("[data-segment-id]")].map((node) =>
+          attrs(node, ["data-segment-id", "x1", "y1", "x2", "y2", "stroke", "stroke-width"])
+        ),
+        surfaces: [...svg.querySelectorAll("[data-surface-id]")].map((node) => ({
+          ...attrs(node, ["data-surface-id", "data-anchor-order", "fill", "stroke", "stroke-width"]),
+          tag: node.tagName.toLowerCase(),
+          points: node.getAttribute("points"),
+        })),
+        gradients: [...svg.querySelectorAll("defs linearGradient")].map((node) => ({
+          id: node.id,
+          x1: node.getAttribute("x1"),
+          y1: node.getAttribute("y1"),
+          x2: node.getAttribute("x2"),
+          y2: node.getAttribute("y2"),
+        })),
+      };
+    });
+
+    assert.equal(rendered.joints.length, bundle.anatomy.joints.length, item.id + " joint count");
+    assert.equal(rendered.segments.length, bundle.anatomy.segments.length, item.id + " segment count");
+    assert.equal(rendered.surfaces.length, bundle.anatomy.surfaces.length, item.id + " surface count");
+    assert.equal(new Set(rendered.joints.map((entry) => entry["data-joint-id"])).size, rendered.joints.length, item.id + " unique joint markers");
+    assert.equal(new Set(rendered.segments.map((entry) => entry["data-segment-id"])).size, rendered.segments.length, item.id + " unique segment lines");
+    assert.equal(new Set(rendered.surfaces.map((entry) => entry["data-surface-id"])).size, rendered.surfaces.length, item.id + " unique surfaces");
+
+    const jointById = new Map(rendered.joints.map((entry) => [entry["data-joint-id"], entry]));
+    for (const joint of bundle.anatomy.joints) {
+      const marker = jointById.get(joint.id);
+      const point = referencePose.jointPositions[joint.id];
+      assert.ok(marker, item.id + " missing joint marker " + joint.id);
+      assert.equal(Number(marker.cx), point.x, item.id + " joint X " + joint.id);
+      assert.equal(Number(marker.cy), point.y, item.id + " joint Y " + joint.id);
+      assert.ok(Number.isFinite(Number(marker.r)) && Number(marker.r) > 0, item.id + " invalid joint radius " + joint.id);
+    }
+
+    const segmentById = new Map(rendered.segments.map((entry) => [entry["data-segment-id"], entry]));
+    for (const segment of bundle.anatomy.segments) {
+      const line = segmentById.get(segment.id);
+      const from = referencePose.jointPositions[segment.fromJointId];
+      const to = referencePose.jointPositions[segment.toJointId];
+      assert.ok(line, item.id + " missing segment line " + segment.id);
+      assert.deepEqual(
+        [Number(line.x1), Number(line.y1), Number(line.x2), Number(line.y2)],
+        [from.x, from.y, to.x, to.y],
+        item.id + " segment endpoints " + segment.id,
+      );
+      assert.ok(Number.isFinite(Number(line["stroke-width"])) && Number(line["stroke-width"]) > 0, item.id + " invalid segment width " + segment.id);
+    }
+
+    const surfaceById = new Map(rendered.surfaces.map((entry) => [entry["data-surface-id"], entry]));
+    for (const surface of bundle.anatomy.surfaces) {
+      const shape = surfaceById.get(surface.id);
+      const expectedPoints = surface.anchorJointIds.map((id) => {
+        const point = referencePose.jointPositions[id];
+        return point.x + "," + point.y;
+      }).join(" ");
+      assert.ok(shape, item.id + " missing surface " + surface.id);
+      assert.equal(shape.tag, surface.closed ? "polygon" : "polyline", item.id + " surface closure " + surface.id);
+      assert.equal(shape["data-anchor-order"], surface.anchorJointIds.join("|"), item.id + " anchor order " + surface.id);
+      assert.equal(shape.points, expectedPoints, item.id + " surface geometry " + surface.id);
+      assert.ok(Number.isFinite(Number(shape["stroke-width"])) && Number(shape["stroke-width"]) > 0, item.id + " invalid surface stroke " + surface.id);
+    }
+
+    const gradientIds = new Set(rendered.gradients.map((gradient) => gradient.id));
+    const gradientRefs = rendered.segments
+      .map((segment) => segment.stroke.match(/^url\(#([^)]*)\)$/)?.[1])
+      .filter(Boolean);
+    assert.equal(gradientRefs.length, bundle.anatomy.segments.filter((segment) => segment.visualProfileId).length, item.id + " gradient assignment count");
+    for (const id of gradientRefs) assert.ok(gradientIds.has(id), item.id + " missing gradient definition " + id);
+    for (const gradient of rendered.gradients) {
+      for (const key of ["x1", "y1", "x2", "y2"]) {
+        assert.ok(Number.isFinite(Number(gradient[key])), item.id + " non-finite gradient " + gradient.id);
+      }
+    }
+  }
+
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+
 test("anatomy visual profiles can be edited, assigned, and rendered in the diagnostic preview", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
