@@ -204,6 +204,64 @@ button.reset-rot { background: rgba(255,255,255,0.08); color: var(--muted); font
           <button id="anatomySymmetryRemove" type="button">Удалить пару</button>
         </div>
         <p class="hint">Пары задаются вручную. Совпадение префиксов r/l или названий не создаёт симметрию автоматически; один сустав может входить только в одну пару.</p>
+        <p class="sec-title" style="margin-top:12px">Визуальные профили</p>
+        <label class="field">Тип профиля
+          <select id="anatomyVisualProfileType">
+            <option value="joints">Суставы</option>
+            <option value="segments">Сегменты</option>
+            <option value="surfaces">Поверхности</option>
+          </select>
+        </label>
+        <label class="field">Существующие профили
+          <select id="anatomyVisualProfileSelect" size="3" aria-label="Визуальные профили"></select>
+        </label>
+        <label class="field">ID профиля
+          <input id="anatomyVisualProfileId" type="text" maxlength="96" placeholder="Например: joint-style-custom" />
+        </label>
+        <label class="field" data-visual-field="kind">Класс отображения
+          <select id="anatomyVisualKind">
+            <option value="head">Голова</option><option value="torso">Туловище</option>
+            <option value="arm">Рука</option><option value="leg">Нога</option>
+            <option value="tail">Хвост</option><option value="wing">Крыло</option>
+            <option value="fin">Плавник</option><option value="snout">Морда</option>
+          </select>
+        </label>
+        <label class="field" data-visual-field="radius">Радиус маркера (доля высоты)
+          <input id="anatomyVisualRadius" type="number" min="0.0001" max="0.2" step="0.001" />
+        </label>
+        <label class="field" data-visual-field="radiusScale">Масштаб маркера
+          <input id="anatomyVisualRadiusScale" type="number" min="0.0001" max="10" step="0.05" />
+        </label>
+        <label class="field" data-visual-field="color">Цвет сустава
+          <input id="anatomyVisualColor" type="text" maxlength="64" />
+        </label>
+        <label class="field" data-visual-field="thickness">Толщина сегмента (доля высоты)
+          <input id="anatomyVisualThickness" type="number" min="0.0001" max="0.1" step="0.001" />
+        </label>
+        <label class="field" data-visual-field="colorStart">Начальный цвет сегмента
+          <input id="anatomyVisualColorStart" type="text" maxlength="64" />
+        </label>
+        <label class="field" data-visual-field="colorEnd">Конечный цвет сегмента
+          <input id="anatomyVisualColorEnd" type="text" maxlength="64" />
+        </label>
+        <label class="field" data-visual-field="fill">Заливка поверхности
+          <input id="anatomyVisualFill" type="text" maxlength="64" />
+        </label>
+        <label class="field" data-visual-field="stroke">Цвет контура
+          <input id="anatomyVisualStroke" type="text" maxlength="64" />
+        </label>
+        <label class="field" data-visual-field="strokeWidthScale">Толщина контура (доля ширины)
+          <input id="anatomyVisualStrokeWidthScale" type="number" min="0.0001" max="0.1" step="0.0005" />
+        </label>
+        <label class="field" data-visual-field="minimumStrokeWidth">Минимальная толщина контура (px)
+          <input id="anatomyVisualMinimumStrokeWidth" type="number" min="0" max="64" step="0.5" />
+        </label>
+        <div class="btns">
+          <button id="anatomyVisualProfileAdd" type="button">Добавить профиль</button>
+          <button id="anatomyVisualProfileSave" type="button">Сохранить профиль</button>
+          <button id="anatomyVisualProfileRemove" type="button">Удалить профиль</button>
+        </div>
+        <p class="hint">Профили влияют только на диагностический предпросмотр AnatomyBundle. Они не меняют legacy renderer или экспорт текущего редактора.</p>
         <details class="anatomy-preview" style="margin-top:12px">
           <summary>Схема анатомии</summary>
           <p class="hint" id="anatomyPreviewInfo">2D-проекция опорной позы; глубина Z не отображается.</p>
