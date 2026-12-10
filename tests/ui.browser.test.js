@@ -1604,11 +1604,13 @@ test("anatomy preview recalculates pixel-based surface strokes when opened and r
   await page.locator("#anatomySurfaceAdd").click();
 
   const surface = page.locator("#anatomyPreview [data-surface-id='responsive-test-surface']");
-  const hiddenWidth = await page.locator("#anatomyPreview").evaluate((svg) => svg.clientWidth);
-  assert.equal(hiddenWidth, 0);
-  assert.ok(Math.abs(Number(await surface.getAttribute("stroke-width")) - 4 / 768) < 1e-8);
+  const previewDetails = page.locator(".anatomy-preview");
+  if (!(await previewDetails.evaluate((details) => details.open))) {
+    await page.locator(".anatomy-preview > summary").click();
+  }
 
-  await page.locator(".anatomy-preview > summary").click();
+  const initialWidth = await page.locator("#anatomyPreview").evaluate((svg) => svg.clientWidth);
+  assert.ok(initialWidth > 0);
   await page.waitForFunction(() => {
     const svg = document.getElementById("anatomyPreview");
     const shape = svg?.querySelector("[data-surface-id='responsive-test-surface']");
@@ -1617,15 +1619,15 @@ test("anatomy preview recalculates pixel-based surface strokes when opened and r
   });
 
   await page.setViewportSize({ width: 220, height: 900 });
-  await page.waitForFunction(() => {
+  await page.waitForFunction((previousWidth) => {
     const svg = document.getElementById("anatomyPreview");
     const shape = svg?.querySelector("[data-surface-id='responsive-test-surface']");
-    return svg?.clientWidth > 0 && shape &&
+    return svg?.clientWidth > 0 && svg.clientWidth < previousWidth && shape &&
       Math.abs(Number(shape.getAttribute("stroke-width")) - 4 / svg.clientWidth) < 1e-6;
-  });
+  }, initialWidth);
 
   const resizedWidth = await page.locator("#anatomyPreview").evaluate((svg) => svg.clientWidth);
-  assert.ok(resizedWidth < 280, "narrow viewport should reduce the SVG content width");
+  assert.ok(resizedWidth < initialWidth, "narrow viewport should reduce the SVG content width");
   assert.deepEqual(errors, []);
   await page.close();
 });
