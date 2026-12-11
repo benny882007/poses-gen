@@ -41,7 +41,10 @@ class ServerTests(unittest.TestCase):
                         timeout=3,
                     ) as response:
                         self.assertEqual(response.status, 200)
-                        self.assertGreater(int(response.headers["Content-Length"]), 0)
+                        expected_length = int(response.headers["Content-Length"])
+                        self.assertGreater(expected_length, 0)
+                        body = response.read()
+                        self.assertEqual(len(body), expected_length)
         finally:
             httpd.shutdown()
             httpd.server_close()
