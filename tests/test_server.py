@@ -73,7 +73,6 @@ class ServerTests(unittest.TestCase):
                             timeout=3,
                         )
                     self.assertEqual(error.exception.code, 404)
-            error.exception.read()
                     error.exception.read()
         finally:
             httpd.shutdown()
@@ -117,6 +116,7 @@ class ServerTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as error:
                 urlopen(f"http://127.0.0.1:{httpd.server_address[1]}/tests/", timeout=3)
             self.assertEqual(error.exception.code, 404)
+            error.exception.read()
         finally:
             httpd.shutdown()
             httpd.server_close()
