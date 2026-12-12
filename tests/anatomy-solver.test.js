@@ -944,3 +944,66 @@ test("large depth offsets do not erase a small but movable XY projection", () =>
   assert.ok(Math.abs(result.pose.jointPositions.arm.y - (points.pivot.y + 1e-4)) < 1e-10);
   assert.equal(points.arm.x, points.pivot.x + 1e-4, "source pose must remain unchanged");
 });
+
+test("sequential sibling-branch drags preserve 3D lengths and depth at nonzero z", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const points = currentPose.jointPositions;
+  points.root = { ...points.root, z: -0.1 };
+  points.pivot = { ...points.pivot, z: 0.05 };
+  points.arm = { ...points.arm, z: 0.2 };
+  points.hand = { ...points.hand, z: 0.35 };
+  points.leg = { ...points.leg, z: -0.1 };
+  const original = structuredClone(points);
+  const originalLengths = new Map(anatomy.segments.map((segment) => [
+    segment.id,
+    segmentLength(original, segment.toJointId, segment.fromJointId),
+  ]));
+  const originalDepths = Object.fromEntries(Object.entries(original).map(([id, point]) => [id, point.z]));
+
+  const armPlanarLength = Math.hypot(original.arm.x - original.pivot.x, original.arm.y - original.pivot.y);
+  const armAngle = 80 * Math.PI / 180;
+  const armResult = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    original.pivot.x + armPlanarLength * Math.cos(armAngle),
+    original.pivot.y + armPlanarLength * Math.sin(armAngle),
+    { enforceConstraints: false },
+  );
+  assert.equal(armResult.status, "applied");
+  for (const segment of anatomy.segments) {
+    assert.ok(Math.abs(
+      segmentLength(armResult.pose.jointPositions, segment.toJointId, segment.fromJointId) -
+      originalLengths.get(segment.id),
+    ) < 1e-10, "first drag must preserve " + segment.id + " 3D length");
+  }
+  for (const [id, depth] of Object.entries(originalDepths)) {
+    assert.equal(armResult.pose.jointPositions[id].z, depth, id + " depth after first drag");
+  }
+
+  const armBranchAfterFirstDrag = {
+    arm: structuredClone(armResult.pose.jointPositions.arm),
+    hand: structuredClone(armResult.pose.jointPositions.hand),
+  };
+  const legPlanarLength = Math.hypot(original.leg.x - original.pivot.x, original.leg.y - original.pivot.y);
+  const legAngle = 115 * Math.PI / 180;
+  const legResult = tryDragAnatomyJoint(
+    anatomy, referencePose, armResult.pose, "leg",
+    original.pivot.x + legPlanarLength * Math.cos(legAngle),
+    original.pivot.y + legPlanarLength * Math.sin(legAngle),
+    { enforceConstraints: false },
+  );
+  assert.equal(legResult.status, "applied");
+  assert.deepEqual(legResult.pose.jointPositions.arm, armBranchAfterFirstDrag.arm);
+  assert.deepEqual(legResult.pose.jointPositions.hand, armBranchAfterFirstDrag.hand);
+  assert.deepEqual(legResult.pose.jointPositions.root, original.root);
+  assert.deepEqual(legResult.pose.jointPositions.pivot, original.pivot);
+  for (const segment of anatomy.segments) {
+    assert.ok(Math.abs(
+      segmentLength(legResult.pose.jointPositions, segment.toJointId, segment.fromJointId) -
+      originalLengths.get(segment.id),
+    ) < 1e-10, "second drag must preserve " + segment.id + " 3D length");
+  }
+  for (const [id, depth] of Object.entries(originalDepths)) {
+    assert.equal(legResult.pose.jointPositions[id].z, depth, id + " depth after second drag");
+  }
+  assert.deepEqual(currentPose.jointPositions, original, "source pose must remain unchanged");
+});
