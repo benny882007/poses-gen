@@ -272,6 +272,41 @@ test("shared subtree translation is clamped without distorting its geometry", ()
   assert.ok(result.pose.jointPositions.hand.x <= 0.98);
 });
 
+test("root drag clamps both axes while keeping every joint in bounds and all segments rigid", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const before = structuredClone(currentPose);
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "root", 0.99, 0.99,
+  );
+
+  assert.equal(result.status, "applied");
+  assert.deepEqual(currentPose, before, "root drag must not mutate its input pose");
+
+  const beforePoints = before.jointPositions;
+  const afterPoints = result.pose.jointPositions;
+  const dx = afterPoints.root.x - beforePoints.root.x;
+  const dy = afterPoints.root.y - beforePoints.root.y;
+  assert.ok(dx > 0 && dx < 0.79, "x translation must be clamped by the rightmost descendant");
+  assert.ok(dy > 0 && dy < 0.49, "y translation must be clamped by the lowest descendant");
+
+  for (const joint of anatomy.joints) {
+    const point = afterPoints[joint.id];
+    assert.ok(point.x >= 0.02 && point.x <= 0.98, joint.id + " x must remain inside bounds");
+    assert.ok(point.y >= 0.02 && point.y <= 0.98, joint.id + " y must remain inside bounds");
+    assert.ok(Math.abs(point.x - beforePoints[joint.id].x - dx) < 1e-12,
+      joint.id + " must share the same x translation");
+    assert.ok(Math.abs(point.y - beforePoints[joint.id].y - dy) < 1e-12,
+      joint.id + " must share the same y translation");
+  }
+
+  for (const segment of anatomy.segments) {
+    const beforeLength = segmentLength(beforePoints, segment.toJointId, segment.fromJointId);
+    const afterLength = segmentLength(afterPoints, segment.toJointId, segment.fromJointId);
+    assert.ok(Math.abs(afterLength - beforeLength) < 1e-12,
+      segment.id + " length must remain unchanged after root clamping");
+  }
+});
+
 test("extra joints and pose metadata survive a successful operation", () => {
   const { anatomy, referencePose, currentPose } = fixture();
   currentPose.metadata = { source: "user", revision: 4 };
