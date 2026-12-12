@@ -478,6 +478,31 @@ test("boundary-clipped non-root drag is rejected in the UI without changing the 
   await page.reload();
 
   const before = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  const slider = page.locator("#rotXSlider");
+  await slider.evaluate((el) => {
+    el.value = "20";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.locator("#btnUndo").click();
+  assert.deepEqual(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2"))),
+    before,
+    "the setup edit must be undone before the rejected gesture",
+  );
+  assert.equal(await page.locator("#btnRedo").isEnabled(), true,
+    "a redo branch must exist before the rejected gesture");
+
+  async function exportPoseJson() {
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#btnJson").click();
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  }
+
+  const exportBefore = await exportPoseJson();
   const canvas = page.locator("#canvas");
   const dimensions = await canvas.evaluate((el) => ({
     width: Number.parseFloat(el.style.width),
@@ -504,8 +529,16 @@ test("boundary-clipped non-root drag is rejected in the UI without changing the 
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
   assert.deepEqual(after, before,
     "a boundary-rejected drag must not persist a clipped or shortened pose");
+  assert.deepEqual(await exportPoseJson(), exportBefore,
+    "a boundary-rejected drag must not change JSON export");
+  assert.equal(await page.locator("#btnRedo").isEnabled(), true,
+    "a rejected gesture must preserve the existing redo branch");
+  await page.locator("#btnRedo").click();
+  const redone = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(redone.rotX, 20,
+    "the preserved redo action must remain executable after the rejected gesture");
   assert.match(await page.locator("#status").textContent(),
-    /Поддерево не помещается в границах холста без деформации сегментов/);
+    /Поворот 3D/);
   assert.deepEqual(errors, []);
   await page.close();
 });
