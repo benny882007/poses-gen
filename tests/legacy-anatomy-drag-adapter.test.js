@@ -69,7 +69,7 @@ test("adapter uses a transient rotated reference without mutating its source pos
   const rotated = rotatePose3D(species.presets[0].pose, -90, 0, 0);
   const current = structuredClone(rotated);
   const reference = structuredClone(rotated);
-  const joint = species.joints.find((item) => item.id === "head");
+  const joint = species.joints.find((item) => item.id === "nose");
   const pivot = current[joint.parent];
   const point = current[joint.id];
   const length = Math.hypot(point.x - pivot.x, point.y - pivot.y);
