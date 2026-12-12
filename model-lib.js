@@ -446,7 +446,15 @@ export function tryDragJoint(
     proposedY = parent.y + Math.sin(angle) * planarLength;
   }
 
-  next[id] = { ...next[id], x: proposedX, y: proposedY };
+  const translateJointX = proposedX - old.x;
+  const translateJointY = proposedY - old.y;
+  for (const jointId of movedIds) {
+    next[jointId] = {
+      ...next[jointId],
+      x: next[jointId].x + translateJointX,
+      y: next[jointId].y + translateJointY,
+    };
+  }
   const minDx = Math.max(...movedIds.map((jointId) => 0.02 - next[jointId].x));
   const maxDx = Math.min(...movedIds.map((jointId) => 0.98 - next[jointId].x));
   const minDy = Math.max(...movedIds.map((jointId) => 0.02 - next[jointId].y));
