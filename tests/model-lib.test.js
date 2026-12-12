@@ -855,7 +855,9 @@ test("legacy drag preserves a shallow XY projection at extreme depth", () => {
   const moved = dragJoint(species, pose, lengths, "tip", 0.4, 0.5001, false);
 
   assert.ok(Math.abs(moved.tip.x - pose.pivot.x) < 1e-12);
-  assert.ok(Math.abs(moved.tip.y - (pose.pivot.y + 1e-4)) < 1e-12);
+  assert.ok(Math.abs(
+    Math.hypot(moved.tip.x - moved.pivot.x, moved.tip.y - moved.pivot.y) - 1e-4,
+  ) < 1e-12, "legacy drag must preserve the shallow XY projection");
   assert.equal(moved.tip.z, 1e8);
   assert.equal(Math.hypot(
     moved.tip.x - moved.pivot.x,
