@@ -7,6 +7,7 @@ import { SPECIES } from "../model-data.js";
 import { nearest, projectJoint, rotatePose3D } from "../model-lib.js";
 import { validateAnatomyBundle } from "../anatomy-model.js";
 import { convertLegacySpecies } from "../legacy-anatomy-converter.js";
+import { createLegacyAnatomyDragAdapter } from "../legacy-anatomy-drag-adapter.js";
 
 let server;
 let browser;
@@ -516,6 +517,75 @@ test("successful drag after a 3D rotation commits rotation and movement together
   await page.close();
 });
 
+
+test("browser drag after 3D rotation matches the adapter's transient-reference result", async () => {
+  const { page, errors } = await newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(baseUrl);
+
+  const human = SPECIES.find((item) => item.id === "human");
+  const rotation = { x: -23, y: 0, z: 0 };
+  await page.locator("#rotXSlider").evaluate((el, value) => {
+    el.value = String(value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, rotation.x);
+
+  const rotated = rotatePose3D(
+    human.presets[0].pose, rotation.x, rotation.y, rotation.z,
+  );
+  const jointId = "rElbow";
+  const canvas = page.locator("#canvas");
+  const dimensions = await canvas.evaluate((el) => ({
+    width: Number.parseFloat(el.style.width),
+    height: Number.parseFloat(el.style.height),
+  }));
+  const projected = projectJoint(rotated[jointId], dimensions.width, dimensions.height);
+  assert.equal(
+    nearest("human", rotated, projected.x, projected.y, dimensions.width, dimensions.height),
+    jointId,
+  );
+
+  const delta = { x: 12, y: -8 };
+  const adapter = createLegacyAnatomyDragAdapter(human);
+  const expected = adapter.drag(
+    rotated,
+    jointId,
+    (projected.x + delta.x) / dimensions.width,
+    (projected.y + delta.y) / dimensions.height,
+    { referencePoseMap: rotated, enforceConstraints: true },
+  );
+  assert.equal(expected.status, "applied", JSON.stringify(expected.error));
+
+  const rect = await canvas.boundingBox();
+  await page.mouse.move(rect.x + projected.x, rect.y + projected.y);
+  await page.mouse.down();
+  await page.mouse.move(
+    rect.x + projected.x + delta.x,
+    rect.y + projected.y + delta.y,
+  );
+  await page.mouse.up();
+
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.equal(saved.rotX, 0, "successful drag commits the rotated pose");
+  assert.equal(saved.rotY, 0);
+  assert.equal(saved.rotZ, 0);
+  for (const joint of human.joints) {
+    assert.ok(
+      Math.abs(saved.pose[joint.id].x - expected.pose[joint.id].x) < 1e-8,
+      joint.id + " x must match the adapter result",
+    );
+    assert.ok(
+      Math.abs(saved.pose[joint.id].y - expected.pose[joint.id].y) < 1e-8,
+      joint.id + " y must match the adapter result",
+    );
+    assert.ok(
+      Math.abs((saved.pose[joint.id].z ?? 0) - (expected.pose[joint.id].z ?? 0)) < 1e-8,
+      joint.id + " z must match the adapter result",
+    );
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+});
 
 test("one completed drag is one undo and redo step", async () => {
   const { page, errors } = await newPage();
