@@ -6,6 +6,7 @@ import {
 } from "../legacy-anatomy-drag-adapter.js";
 import {
   tryDragJoint,
+  tryPoseRestAngles,
   rotatePose3D,
 } from "../model-lib.js";
 
@@ -83,6 +84,122 @@ test("adapter uses a transient rotated reference without mutating its source pos
   assert.notEqual(result.status, "rejected");
   assert.deepEqual(current, rotated);
   assert.deepEqual(reference, rotated);
+});
+
+test("adapter matches the legacy UI path for rotated poses across built-in species and presets", () => {
+  let compared = 0;
+  let skippedBoundary = 0;
+  const epsilon = 1e-8;
+
+  for (const species of SPECIES) {
+    const adapter = createLegacyAnatomyDragAdapter(species);
+    for (const preset of species.presets) {
+      const rotated = rotatePose3D(preset.pose, 13, -17, 9);
+      const reference = structuredClone(rotated);
+      const restResult = tryPoseRestAngles(species, rotated);
+      assert.equal(restResult.error, null, species.id + "/" + preset.id);
+
+      const children = new Map();
+      for (const definition of species.joints) {
+        if (!definition.parent) continue;
+        if (!children.has(definition.parent)) children.set(definition.parent, []);
+        children.get(definition.parent).push(definition.id);
+      }
+
+      for (const joint of species.joints) {
+        if (!joint.parent || !rotated[joint.id] || !rotated[joint.parent]) continue;
+        const pivot = rotated[joint.parent];
+        const point = rotated[joint.id];
+        const dx = point.x - pivot.x;
+        const dy = point.y - pivot.y;
+        const length = Math.hypot(dx, dy);
+        if (length <= epsilon) continue;
+
+        const subtree = [];
+        const pending = [joint.id];
+        while (pending.length) {
+          const id = pending.pop();
+          subtree.push(id);
+          pending.push(...(children.get(id) ?? []));
+        }
+        if (subtree.some((id) => {
+          const p = rotated[id];
+          return !p || p.x < 0.03 || p.x > 0.97 || p.y < 0.03 || p.y > 0.97;
+        })) {
+          skippedBoundary += 1;
+          continue;
+        }
+
+        const angle = Math.atan2(dy, dx) + Math.PI / 360;
+        const targetX = pivot.x + Math.cos(angle) * length;
+        const targetY = pivot.y + Math.sin(angle) * length;
+        const expected = tryDragJoint(
+          species, rotated, joint.id, targetX, targetY, true, restResult.angles,
+        );
+        const actual = adapter.drag(
+          rotated, joint.id, targetX, targetY, { referencePoseMap: reference },
+        );
+
+        assert.equal(actual.status, expected.status,
+          species.id + "/" + preset.id + "/" + joint.id +
+          ": " + JSON.stringify(actual.error));
+        if (expected.status === "applied") {
+          for (const definition of species.joints) {
+            const a = actual.pose[definition.id];
+            const e = expected.pose[definition.id];
+            assert.ok(Math.abs(a.x - e.x) < 1e-8,
+              species.id + "/" + preset.id + "/" + joint.id + "/" + definition.id + " x");
+            assert.ok(Math.abs(a.y - e.y) < 1e-8,
+              species.id + "/" + preset.id + "/" + joint.id + "/" + definition.id + " y");
+            assert.ok(Math.abs((a.z ?? 0) - (e.z ?? 0)) < 1e-8,
+              species.id + "/" + preset.id + "/" + joint.id + "/" + definition.id + " z");
+          }
+        }
+        compared += 1;
+      }
+    }
+  }
+
+  assert.ok(compared >= 40, "expected rotated differential coverage, got " + compared);
+  assert.ok(skippedBoundary < compared, "too many rotated cases skipped near editing bounds");
+});
+
+test("adapter matches legacy drag when hinge constraints are disabled", () => {
+  let compared = 0;
+  for (const species of SPECIES) {
+    const adapter = createLegacyAnatomyDragAdapter(species);
+    for (const preset of species.presets) {
+      for (const joint of species.joints) {
+        if (!joint.parent) continue;
+        const pivot = preset.pose[joint.parent];
+        const point = preset.pose[joint.id];
+        if (!pivot || !point) continue;
+        const dx = point.x - pivot.x;
+        const dy = point.y - pivot.y;
+        const length = Math.hypot(dx, dy);
+        if (length <= 1e-8) continue;
+        const angle = Math.atan2(dy, dx) + Math.PI / 180;
+        const targetX = pivot.x + Math.cos(angle) * length;
+        const targetY = pivot.y + Math.sin(angle) * length;
+        const expected = tryDragJoint(
+          species, preset.pose, joint.id, targetX, targetY, false, null,
+        );
+        const actual = adapter.drag(
+          preset.pose, joint.id, targetX, targetY, { enforceConstraints: false },
+        );
+        assert.equal(actual.status, expected.status,
+          species.id + "/" + preset.id + "/" + joint.id);
+        if (expected.status === "applied") {
+          for (const definition of species.joints) {
+            assert.ok(Math.abs(actual.pose[definition.id].x - expected.pose[definition.id].x) < 1e-8);
+            assert.ok(Math.abs(actual.pose[definition.id].y - expected.pose[definition.id].y) < 1e-8);
+          }
+        }
+        compared += 1;
+      }
+    }
+  }
+  assert.ok(compared >= 100, "expected broad unconstrained adapter coverage, got " + compared);
 });
 
 test("adapter preserves unknown pose points and returns original pose on rejected edits", () => {
