@@ -882,6 +882,38 @@ test("strict drag applies a valid move without mutating its source pose", () => 
   ) - 0.2) < 1e-12);
 });
 
+test("strict drag translates the complete descendant subtree without changing its geometry", () => {
+  const species = {
+    joints: [
+      { id: "root" },
+      { id: "pivot", parent: "root" },
+      { id: "child", parent: "pivot" },
+      { id: "grandchild", parent: "child" },
+      { id: "branch", parent: "pivot" },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    child: { x: 0.5, y: 0.6, z: 0, marker: "child" },
+    grandchild: { x: 0.6, y: 0.6, z: 0 },
+    branch: { x: 0.4, y: 0.7, z: 0 },
+  };
+  const result = tryDragJoint(species, pose, "pivot", 0.4, 0.7, false);
+  assert.equal(result.status, "applied");
+  const dx = result.pose.pivot.x - pose.pivot.x;
+  const dy = result.pose.pivot.y - pose.pivot.y;
+  assert.ok(Math.abs(dx) < 1e-12);
+  assert.ok(Math.abs(dy - 0.2) < 1e-12);
+  assert.deepEqual(result.pose.root, pose.root);
+  for (const id of ["child", "grandchild", "branch"]) {
+    assert.ok(Math.abs(result.pose[id].x - (pose[id].x + dx)) < 1e-12, id + " x");
+    assert.ok(Math.abs(result.pose[id].y - (pose[id].y + dy)) < 1e-12, id + " y");
+  }
+  assert.equal(result.pose.child.marker, "child");
+  assert.deepEqual(pose.child, { x: 0.5, y: 0.6, z: 0, marker: "child" });
+});
+
 test("strict drag rejects zero 3D length without changing the source", () => {
   const species = { joints: [{ id: "root" }, { id: "tip", parent: "root" }] };
   const pose = {
