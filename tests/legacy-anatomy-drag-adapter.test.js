@@ -181,6 +181,7 @@ test("adapter rejects a clipped non-root drag without inheriting legacy bone sho
   };
   const adapter = createLegacyAnatomyDragAdapter(species);
   assert.equal(adapter.valid, true, JSON.stringify(adapter.errors));
+  const sourcePose = structuredClone(pose);
 
   const targetAngle = 30 * Math.PI / 180;
   const targetX = pose.rShoulder.x + 0.2 * Math.cos(targetAngle);
@@ -205,7 +206,7 @@ test("adapter rejects a clipped non-root drag without inheriting legacy bone sho
   assert.equal(actual.status, "rejected");
   assert.equal(actual.error.code, "subtree-out-of-bounds");
   assert.strictEqual(actual.pose, pose);
-  assert.deepEqual(pose, preset.pose === pose ? preset.pose : pose);
+  assert.deepEqual(pose, sourcePose);
 });
 
 test("adapter matches legacy drag when hinge constraints are disabled", () => {
