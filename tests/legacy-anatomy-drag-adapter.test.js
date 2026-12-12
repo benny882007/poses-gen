@@ -88,7 +88,7 @@ test("adapter uses a transient rotated reference without mutating its source pos
 
 test("adapter matches the legacy UI path for rotated poses across built-in species and presets", () => {
   let compared = 0;
-  let skippedBoundary = 0;
+  let boundaryDifferences = 0;
   const epsilon = 1e-8;
 
   for (const species of SPECIES) {
@@ -122,14 +122,6 @@ test("adapter matches the legacy UI path for rotated poses across built-in speci
           subtree.push(id);
           pending.push(...(children.get(id) ?? []));
         }
-        if (subtree.some((id) => {
-          const p = rotated[id];
-          return !p || p.x < 0.03 || p.x > 0.97 || p.y < 0.03 || p.y > 0.97;
-        })) {
-          skippedBoundary += 1;
-          continue;
-        }
-
         const angle = Math.atan2(dy, dx) + Math.PI / 360;
         const targetX = pivot.x + Math.cos(angle) * length;
         const targetY = pivot.y + Math.sin(angle) * length;
@@ -140,6 +132,30 @@ test("adapter matches the legacy UI path for rotated poses across built-in speci
           rotated, joint.id, targetX, targetY, { referencePoseMap: reference },
         );
 
+        if (actual.status === "rejected" &&
+            actual.error.code === "subtree-out-of-bounds" &&
+            expected.status === "applied") {
+          const parentId = joint.parent;
+          const beforeLength = Math.hypot(
+            rotated[joint.id].x - rotated[parentId].x,
+            rotated[joint.id].y - rotated[parentId].y,
+            (rotated[joint.id].z ?? 0) - (rotated[parentId].z ?? 0),
+          );
+          const legacyPoint = expected.pose[joint.id];
+          const legacyParent = expected.pose[parentId];
+          const legacyLength = Math.hypot(
+            legacyPoint.x - legacyParent.x,
+            legacyPoint.y - legacyParent.y,
+            (legacyPoint.z ?? 0) - (legacyParent.z ?? 0),
+          );
+          assert.ok(legacyLength < beforeLength - epsilon,
+            species.id + "/" + preset.id + "/" + joint.id +
+            " boundary divergence must shorten the legacy incoming segment");
+          assert.strictEqual(actual.pose, rotated,
+            "rejected adapter drag must retain the original pose");
+          boundaryDifferences += 1;
+          continue;
+        }
         assert.equal(actual.status, expected.status,
           species.id + "/" + preset.id + "/" + joint.id +
           ": " + JSON.stringify(actual.error));
@@ -161,7 +177,8 @@ test("adapter matches the legacy UI path for rotated poses across built-in speci
   }
 
   assert.ok(compared >= 40, "expected rotated differential coverage, got " + compared);
-  assert.ok(skippedBoundary < compared, "too many rotated cases skipped near editing bounds");
+  assert.ok(boundaryDifferences > 0,
+    "expected explicit coverage of legacy shortening versus geometry-preserving rejection");
 });
 
 test("adapter matches legacy drag when hinge constraints are disabled", () => {
