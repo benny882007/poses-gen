@@ -207,6 +207,7 @@ test("adapter preserves unknown pose points and returns original pose on rejecte
   const adapter = createLegacyAnatomyDragAdapter(species);
   const pose = structuredClone(species.presets[0].pose);
   pose.extensionTail = { x: 0.7, y: 0.6, z: 0.2, marker: "keep" };
+  pose.rElbow.marker = "joint-metadata";
   const root = species.joints.find((item) => !item.parent);
   const rejected = adapter.drag(pose, root.id, Number.NaN, 0.5);
   assert.equal(rejected.status, "rejected");
@@ -214,8 +215,35 @@ test("adapter preserves unknown pose points and returns original pose on rejecte
 
   const joint = species.joints.find((item) => item.id === "head");
   const pivot = pose[joint.parent];
-  const result = adapter.drag(pose, joint.id, pivot.x, pivot.y);
-  assert.equal(result.status, "rejected");
-  assert.equal(result.pose, pose);
+  const zeroTarget = adapter.drag(pose, joint.id, pivot.x, pivot.y);
+  assert.equal(zeroTarget.status, "rejected");
+  assert.equal(zeroTarget.error.code, "zero-target-direction");
+  assert.equal(zeroTarget.pose, pose);
+
+  const zeroLengthPose = structuredClone(pose);
+  zeroLengthPose.head = { ...zeroLengthPose.neck };
+  const zeroLength = adapter.drag(zeroLengthPose, "head", pivot.x + 0.1, pivot.y);
+  assert.equal(zeroLength.status, "rejected");
+  assert.equal(zeroLength.error.code, "zero-segment-length");
+  assert.equal(zeroLength.pose, zeroLengthPose);
+
+  const elbow = species.joints.find((item) => item.id === "rElbow");
+  const elbowPivot = pose[elbow.parent];
+  const elbowPoint = pose[elbow.id];
+  const angle = Math.atan2(
+    elbowPoint.y - elbowPivot.y, elbowPoint.x - elbowPivot.x,
+  ) + 0.03;
+  const length = Math.hypot(
+    elbowPoint.x - elbowPivot.x, elbowPoint.y - elbowPivot.y,
+  );
+  const applied = adapter.drag(
+    pose, elbow.id,
+    elbowPivot.x + Math.cos(angle) * length,
+    elbowPivot.y + Math.sin(angle) * length,
+  );
+  assert.equal(applied.status, "applied");
+  assert.deepEqual(applied.pose.extensionTail, pose.extensionTail);
+  assert.equal(applied.pose.rElbow.marker, "joint-metadata");
   assert.deepEqual(pose.extensionTail, { x: 0.7, y: 0.6, z: 0.2, marker: "keep" });
+  assert.equal(pose.rElbow.marker, "joint-metadata");
 });
