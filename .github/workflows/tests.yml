@@ -50,8 +50,11 @@ jobs:
       - name: Run model regression tests
         run: npm test
       - name: Run browser UI tests
+        if: ${{ !cancelled() }}
         run: npm run test:browser
       - name: Run local server smoke tests
+        if: ${{ !cancelled() }}
         run: python -m unittest discover -s tests -p 'test_server.py' -v
       - name: Compile Python server
+        if: ${{ !cancelled() }}
         run: python -m py_compile server.py
