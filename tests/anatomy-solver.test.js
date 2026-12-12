@@ -74,6 +74,64 @@ function angleFrom(pivot, point) {
   return Math.atan2(point.y - pivot.y, point.x - pivot.x) * 180 / Math.PI;
 }
 
+function segmentLength(points, jointId, parentId) {
+  const point = points[jointId];
+  const parent = points[parentId];
+  return Math.hypot(
+    point.x - parent.x,
+    point.y - parent.y,
+    (point.z ?? 0) - (parent.z ?? 0),
+  );
+}
+
+function assertLegacyBoundaryShortensIncomingBone(species, beforePose, legacyPose, jointId) {
+  const parentId = species.joints.find((joint) => joint.id === jointId)?.parent;
+  assert.ok(parentId, "boundary regression must involve a non-root joint");
+  const before = segmentLength(beforePose, jointId, parentId);
+  const after = segmentLength(legacyPose, jointId, parentId);
+  assert.ok(after < before - 1e-8,
+    species.id + "/" + jointId + " must expose legacy incoming-bone shortening: " +
+    before + " -> " + after);
+}
+
+test("boundary clipping rejects a non-root drag instead of shortening its incoming bone", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const points = currentPose.jointPositions;
+  points.root = { x: 0.2, y: 0.5, z: 0 };
+  points.pivot = { x: 0.4, y: 0.5, z: 0 };
+  points.arm = { x: 0.4, y: 0.7, z: 0 };
+  points.hand = { x: 0.95, y: 0.7, z: 0 };
+  points.leg = { x: 0.4, y: 0.8, z: 0 };
+  const species = {
+    id: "boundary-fixture",
+    joints: [
+      { id: "root" },
+      { id: "pivot", parent: "root" },
+      { id: "arm", parent: "pivot" },
+      { id: "hand", parent: "arm" },
+      { id: "leg", parent: "pivot" },
+    ],
+  };
+  const targetAngle = 30 * Math.PI / 180;
+  const targetX = points.pivot.x + 0.2 * Math.cos(targetAngle);
+  const targetY = points.pivot.y + 0.2 * Math.sin(targetAngle);
+  const beforeLength = segmentLength(points, "arm", "pivot");
+  const legacy = tryDragJoint(
+    species, points, "arm", targetX, targetY, false,
+  );
+  const current = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm", targetX, targetY,
+    { enforceConstraints: false },
+  );
+
+  assert.equal(legacy.status, "applied");
+  assert.ok(segmentLength(legacy.pose, "arm", "pivot") < beforeLength - 1e-8);
+  assert.equal(current.status, "rejected");
+  assert.equal(current.error.code, "subtree-out-of-bounds");
+  assert.strictEqual(current.pose, currentPose);
+  assert.deepEqual(currentPose.jointPositions, points);
+});
+
 test("AnatomyDefinition solver applies a branch-local hinge limit", () => {
   const { anatomy, referencePose, currentPose } = fixture();
   const target = 80 * Math.PI / 180;
@@ -377,9 +435,32 @@ test("AnatomyDefinition solver matches legacy drag across built-in species and p
         );
 
         if (anatomyResult.status === "rejected" &&
+
+
             anatomyResult.error.code === "subtree-out-of-bounds") {
+
+
+          assert.strictEqual(anatomyResult.pose, currentPose,
+
+
+            "a rejected boundary drag must retain the source pose");
+
+
+          assertLegacyBoundaryShortensIncomingBone(
+
+
+            legacySpecies, currentPose.jointPositions, legacyResult, joint.id,
+
+
+          );
+
+
           skippedBoundary += 1;
+
+
           continue;
+
+
         }
         assert.notEqual(anatomyResult.status, "rejected",
           legacySpecies.id + "/" + currentPose.id + "/" + joint.id + ": " +
@@ -545,9 +626,32 @@ test("sequential branch edits match legacy after multiple committed 3D rotations
       );
 
       if (anatomyResult.status === "rejected" &&
+
+
           anatomyResult.error.code === "subtree-out-of-bounds") {
+
+
+        assert.strictEqual(anatomyResult.pose, currentPose,
+
+
+          "a rejected boundary drag must retain the source pose");
+
+
+        assertLegacyBoundaryShortensIncomingBone(
+
+
+          legacySpecies, currentPose.jointPositions, legacyResult, joint.id,
+
+
+        );
+
+
         skippedBoundary += 1;
+
+
         continue;
+
+
       }
       assert.notEqual(anatomyResult.status, "rejected",
         legacySpecies.id + "/" + joint.id + ": " + JSON.stringify(anatomyResult.error));
@@ -626,9 +730,23 @@ test("AnatomyDefinition solver matches legacy drag after committed 3D rotations"
         joint.id, targetX, targetY,
       );
       if (anatomyResult.status === "rejected" &&
+
           anatomyResult.error.code === "subtree-out-of-bounds") {
+
+        assert.strictEqual(anatomyResult.pose, currentPose,
+
+          "a rejected boundary drag must retain the source pose");
+
+        assertLegacyBoundaryShortensIncomingBone(
+
+          legacySpecies, currentPose.jointPositions, legacyResult, joint.id,
+
+        );
+
         skippedBoundary += 1;
+
         continue;
+
       }
       assert.notEqual(anatomyResult.status, "rejected",
         legacySpecies.id + "/" + joint.id + ": " + JSON.stringify(anatomyResult.error));
