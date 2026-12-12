@@ -358,6 +358,74 @@ test("zero length, zero target direction and zero planar length have explicit ou
   assert.ok(result.warnings.some((warning) => warning.code === "zero-planar-length"));
 });
 
+test("3D drag preserves depth offsets and every segment length across the moved subtree", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const points = currentPose.jointPositions;
+  points.root = { x: 0.2, y: 0.5, z: -0.1 };
+  points.pivot = { x: 0.4, y: 0.5, z: 0.05 };
+  points.arm = { x: 0.6, y: 0.5, z: 0.2 };
+  points.hand = { x: 0.75, y: 0.5, z: 0.35 };
+  points.leg = { x: 0.4, y: 0.7, z: -0.05 };
+  referencePose.jointPositions = structuredClone(points);
+  const original = structuredClone(points);
+  const segmentIds = anatomy.segments;
+  const beforeLengths = new Map(segmentIds.map((segment) => [
+    segment.id,
+    segmentLength(original, segment.toJointId, segment.fromJointId),
+  ]));
+
+  const angle = 55 * Math.PI / 180;
+  const planarLength = Math.hypot(
+    original.arm.x - original.pivot.x,
+    original.arm.y - original.pivot.y,
+  );
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    original.pivot.x + planarLength * Math.cos(angle),
+    original.pivot.y + planarLength * Math.sin(angle),
+    { enforceConstraints: false },
+  );
+
+  assert.equal(result.status, "applied");
+  const moved = result.pose.jointPositions;
+  const dx = moved.arm.x - original.arm.x;
+  const dy = moved.arm.y - original.arm.y;
+  for (const id of ["arm", "hand"]) {
+    assert.ok(Math.abs(moved[id].x - original[id].x - dx) < 1e-12);
+    assert.ok(Math.abs(moved[id].y - original[id].y - dy) < 1e-12);
+    assert.equal(moved[id].z, original[id].z);
+  }
+  for (const id of ["root", "pivot", "leg"]) {
+    assert.deepEqual(moved[id], original[id]);
+  }
+  for (const segment of segmentIds) {
+    assert.ok(Math.abs(
+      segmentLength(moved, segment.toJointId, segment.fromJointId) -
+      beforeLengths.get(segment.id),
+    ) < 1e-10, segment.id + " 3D length must be preserved");
+  }
+  assert.deepEqual(currentPose.jointPositions, original,
+    "3D drag must not mutate the source pose");
+});
+
+test("near-zero planar projection below epsilon is explicitly unchanged", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  currentPose.jointPositions.arm = {
+    x: currentPose.jointPositions.pivot.x + 5e-9,
+    y: currentPose.jointPositions.pivot.y,
+    z: 0.2,
+  };
+  const original = structuredClone(currentPose.jointPositions);
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm", 0.7, 0.5,
+    { enforceConstraints: false },
+  );
+  assert.equal(result.status, "unchanged");
+  assert.ok(result.warnings.some((warning) => warning.code === "zero-planar-length"));
+  assert.strictEqual(result.pose, currentPose);
+  assert.deepEqual(currentPose.jointPositions, original);
+});
+
 test("invalid anatomy, pose ownership and missing points are rejected transactionally", () => {
   const { anatomy, referencePose, currentPose } = fixture();
   const broken = structuredClone(anatomy);
