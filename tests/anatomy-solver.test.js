@@ -115,6 +115,7 @@ test("boundary clipping rejects a non-root drag instead of shortening its incomi
   const targetAngle = 30 * Math.PI / 180;
   const targetX = points.pivot.x + 0.2 * Math.cos(targetAngle);
   const targetY = points.pivot.y + 0.2 * Math.sin(targetAngle);
+  const beforePoints = structuredClone(points);
   const beforeLength = segmentLength(points, "arm", "pivot");
   const legacy = tryDragJoint(
     species, points, "arm", targetX, targetY, false,
@@ -129,7 +130,7 @@ test("boundary clipping rejects a non-root drag instead of shortening its incomi
   assert.equal(current.status, "rejected");
   assert.equal(current.error.code, "subtree-out-of-bounds");
   assert.strictEqual(current.pose, currentPose);
-  assert.deepEqual(currentPose.jointPositions, points);
+  assert.deepEqual(currentPose.jointPositions, beforePoints);
 });
 
 test("AnatomyDefinition solver applies a branch-local hinge limit", () => {
