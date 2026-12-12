@@ -99,13 +99,6 @@ test("adapter matches the legacy UI path for rotated poses across built-in speci
       const restResult = tryPoseRestAngles(species, rotated);
       assert.equal(restResult.error, null, species.id + "/" + preset.id);
 
-      const children = new Map();
-      for (const definition of species.joints) {
-        if (!definition.parent) continue;
-        if (!children.has(definition.parent)) children.set(definition.parent, []);
-        children.get(definition.parent).push(definition.id);
-      }
-
       for (const joint of species.joints) {
         if (!joint.parent || !rotated[joint.id] || !rotated[joint.parent]) continue;
         const pivot = rotated[joint.parent];
@@ -115,14 +108,7 @@ test("adapter matches the legacy UI path for rotated poses across built-in speci
         const length = Math.hypot(dx, dy);
         if (length <= epsilon) continue;
 
-        const subtree = [];
-        const pending = [joint.id];
-        while (pending.length) {
-          const id = pending.pop();
-          subtree.push(id);
-          pending.push(...(children.get(id) ?? []));
-        }
-        const angle = Math.atan2(dy, dx) + Math.PI / 360;
+        const angle = Math.atan2(dy, dx) + Math.PI / 2;
         const targetX = pivot.x + Math.cos(angle) * length;
         const targetY = pivot.y + Math.sin(angle) * length;
         const expected = tryDragJoint(
