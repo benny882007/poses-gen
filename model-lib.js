@@ -144,8 +144,19 @@ export function dragJoint(species, poseMap, lengths, id, tx, ty, limits, restAng
     let ang = Math.atan2(ty - p.y, tx - p.x);
     const length3D = lengths[id] || 0.08;
     const depthDelta = (next[id].z ?? 0) - (p.z ?? 0);
-    // Keep the full 3D bone length while choosing a direction in the XY plane.
-    const len = Math.sqrt(Math.max(0, length3D * length3D - depthDelta * depthDelta));
+    // Keep the supplied 3D bone length while choosing a direction in XY.
+    // If it matches the measured current segment, use its actual XY projection:
+    // the 3D hypot may round away a shallow projection at extreme depth.
+    const measuredLength3D = Math.hypot(
+      next[id].x - p.x,
+      next[id].y - p.y,
+      depthDelta,
+    );
+    const absDepth = Math.abs(depthDelta);
+    const len = length3D === measuredLength3D
+      ? Math.hypot(next[id].x - p.x, next[id].y - p.y)
+      : Math.sqrt(Math.max(0, length3D - absDepth)) *
+        Math.sqrt(Math.max(0, length3D + absDepth));
     if (limits && parentDef && parentDef.parent && next[parentDef.parent]) {
       const g = next[parentDef.parent];
       const pang = Math.atan2(p.y - g.y, p.x - g.x);
