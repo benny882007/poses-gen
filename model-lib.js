@@ -369,7 +369,9 @@ export function tryDragJoint(
     if (Math.abs(depthDelta) > length3D + epsilon) {
       return rejected("inconsistent-depth", "segment depth exceeds its 3D length");
     }
-    const planarLength = Math.sqrt(Math.max(0, length3D * length3D - depthDelta * depthDelta));
+    // Measure the current XY projection directly: subtracting nearly equal squares
+    // loses shallow segments when the depth offset is very large.
+    const planarLength = Math.hypot(dx, dy);
     const targetX = tx - parent.x;
     const targetY = ty - parent.y;
     const targetLength = Math.hypot(targetX, targetY);
