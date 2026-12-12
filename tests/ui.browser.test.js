@@ -622,6 +622,65 @@ test("one completed drag is one undo and redo step", async () => {
   await page.close();
 });
 
+test("a completed drag survives reload and JSON export preserves the saved geometry", async () => {
+  const { page, errors } = await newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(baseUrl);
+
+  const human = SPECIES.find((item) => item.id === "human");
+  const canvas = page.locator("#canvas");
+  const dimensions = await canvas.evaluate((el) => ({
+    width: Number.parseFloat(el.style.width),
+    height: Number.parseFloat(el.style.height),
+  }));
+  const jointId = "pelvis";
+  const projected = projectJoint(
+    human.presets[0].pose[jointId], dimensions.width, dimensions.height,
+  );
+  assert.equal(
+    nearest("human", human.presets[0].pose, projected.x, projected.y,
+      dimensions.width, dimensions.height),
+    jointId,
+  );
+
+  const rect = await canvas.boundingBox();
+  await page.mouse.move(rect.x + projected.x, rect.y + projected.y);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + projected.x + 22, rect.y + projected.y - 16);
+  await page.mouse.up();
+
+  const savedBeforeReload = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("pose-studio-v2")),
+  );
+  assert.notDeepEqual(savedBeforeReload.pose, human.presets[0].pose);
+  assert.equal(savedBeforeReload.rotX, 0);
+  assert.equal(savedBeforeReload.rotY, 0);
+  assert.equal(savedBeforeReload.rotZ, 0);
+
+  await page.reload();
+  const restored = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("pose-studio-v2")),
+  );
+  assert.deepEqual(restored.pose, savedBeforeReload.pose);
+  assert.equal(await page.locator("#btnUndo").isEnabled(), false,
+    "history is intentionally session-local");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#btnJson").click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const exported = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const exportedJoint = exported.joints.find((joint) => joint.id === jointId);
+  assert.ok(exportedJoint);
+  assert.ok(Math.abs(exportedJoint.x - restored.pose[jointId].x * exported.width) < 1e-8);
+  assert.ok(Math.abs(exportedJoint.y - restored.pose[jointId].y * exported.height) < 1e-8);
+  assert.equal(exportedJoint.z, restored.pose[jointId].z ?? 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("one rotation slider gesture creates one history entry", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
