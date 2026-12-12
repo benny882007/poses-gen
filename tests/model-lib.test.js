@@ -856,6 +856,40 @@ test("legacy bone-length fallback expands a zero-length segment to 0.08 on drag"
 
 
 
+test("strict drag preserves a small XY projection at extreme depth", () => {
+  const species = {
+    joints: [
+      { id: "root" },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot" },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.4001, y: 0.5, z: 1e8 },
+  };
+  const original = structuredClone(pose);
+  const originalLength = Math.hypot(
+    pose.tip.x - pose.pivot.x,
+    pose.tip.y - pose.pivot.y,
+    pose.tip.z - pose.pivot.z,
+  );
+
+  const result = tryDragJoint(species, pose, "tip", 0.4, 0.5001, false);
+
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(result.pose.tip.x - pose.pivot.x) < 1e-12);
+  assert.ok(Math.abs(result.pose.tip.y - (pose.pivot.y + 1e-4)) < 1e-12);
+  assert.equal(result.pose.tip.z, 1e8);
+  assert.equal(Math.hypot(
+    result.pose.tip.x - result.pose.pivot.x,
+    result.pose.tip.y - result.pose.pivot.y,
+    result.pose.tip.z - result.pose.pivot.z,
+  ), originalLength);
+  assert.deepEqual(pose, original, "strict drag must not mutate its source pose");
+});
+
 test("strict drag applies a valid move without mutating its source pose", () => {
   const species = {
     joints: [
