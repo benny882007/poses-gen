@@ -1008,6 +1008,36 @@ test("sequential sibling-branch drags preserve 3D lengths and depth at nonzero z
   assert.deepEqual(currentPose.jointPositions, original, "source pose must remain unchanged");
 });
 
+test("near-epsilon XY projection remains movable when depth nearly equals 3D length", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const points = currentPose.jointPositions;
+  const planarLength = 2e-8;
+  points.pivot = { x: 0.4, y: 0.5, z: 0 };
+  points.arm = { x: points.pivot.x + planarLength, y: points.pivot.y, z: 1e8 };
+  points.hand = { x: 0.7, y: 0.7, z: 1e8 };
+  const original = structuredClone(points);
+  const originalLength = segmentLength(points, "arm", "pivot");
+
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    points.pivot.x, points.pivot.y + planarLength,
+    { enforceConstraints: false },
+  );
+
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(result.pose.jointPositions.arm.x - points.pivot.x) < 1e-14);
+  assert.ok(Math.abs(
+    result.pose.jointPositions.arm.y - (points.pivot.y + planarLength),
+  ) < 1e-14);
+  assert.equal(result.pose.jointPositions.arm.z, 1e8);
+  assert.equal(
+    segmentLength(result.pose.jointPositions, "arm", "pivot"),
+    originalLength,
+    "the small XY projection must remain represented alongside the large depth offset",
+  );
+  assert.deepEqual(currentPose.jointPositions, original, "source pose must remain unchanged");
+});
+
 test("non-root drag rejects boundary clipping smaller than the geometry epsilon", () => {
   const { anatomy, referencePose, currentPose } = fixture();
   const points = currentPose.jointPositions;
