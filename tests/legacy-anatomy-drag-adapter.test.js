@@ -5,9 +5,7 @@ import {
   createLegacyAnatomyDragAdapter,
 } from "../legacy-anatomy-drag-adapter.js";
 import {
-  dragJoint,
-  poseRestAngles,
-  restLengths,
+  tryDragJoint,
   rotatePose3D,
 } from "../model-lib.js";
 
@@ -24,12 +22,8 @@ test("adapter preserves legacy drag behavior across all built-in presets", () =>
   let compared = 0;
   for (const species of SPECIES) {
     const adapter = createLegacyAnatomyDragAdapter(species);
-    const reference = adapter.referencePose.jointPositions;
-    const restAngles = poseRestAngles(species, reference);
-
     for (const preset of species.presets) {
       const pose = preset.pose;
-      const lengths = restLengths(species, pose);
       for (const joint of species.joints) {
         if (!joint.parent || !pose[joint.id] || !pose[joint.parent]) continue;
         const pivot = pose[joint.parent];
@@ -37,23 +31,24 @@ test("adapter preserves legacy drag behavior across all built-in presets", () =>
         const dx = point.x - pivot.x;
         const dy = point.y - pivot.y;
         const length = Math.hypot(dx, dy);
-        if (length <= 1e-8 || lengths[joint.id] <= 1e-8) continue;
+        if (length <= 1e-8) continue;
 
         const angle = Math.atan2(dy, dx) + 0.02;
         const targetX = pivot.x + Math.cos(angle) * length;
         const targetY = pivot.y + Math.sin(angle) * length;
-        const expected = dragJoint(
-          species, pose, lengths, joint.id, targetX, targetY, true, restAngles,
+        // This is the actual legacy UI path: restAngles is null for ordinary drags.
+        const expected = tryDragJoint(
+          species, pose, joint.id, targetX, targetY, true, null,
         );
         const actual = adapter.drag(pose, joint.id, targetX, targetY);
-        assert.notEqual(actual.status, "rejected",
+        assert.equal(actual.status, expected.status,
           species.id + "/" + preset.id + "/" + joint.id + ": " + JSON.stringify(actual.error));
         for (const definition of species.joints) {
-          assert.ok(Math.abs(actual.pose[definition.id].x - expected[definition.id].x) < 1e-8,
+          assert.ok(Math.abs(actual.pose[definition.id].x - expected.pose[definition.id].x) < 1e-8,
             species.id + "/" + preset.id + "/" + joint.id + "/" + definition.id + " x");
-          assert.ok(Math.abs(actual.pose[definition.id].y - expected[definition.id].y) < 1e-8,
+          assert.ok(Math.abs(actual.pose[definition.id].y - expected.pose[definition.id].y) < 1e-8,
             species.id + "/" + preset.id + "/" + joint.id + "/" + definition.id + " y");
-          assert.ok(Math.abs((actual.pose[definition.id].z ?? 0) - (expected[definition.id].z ?? 0)) < 1e-8,
+          assert.ok(Math.abs((actual.pose[definition.id].z ?? 0) - (expected.pose[definition.id].z ?? 0)) < 1e-8,
             species.id + "/" + preset.id + "/" + joint.id + "/" + definition.id + " z");
         }
         compared += 1;
