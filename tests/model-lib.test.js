@@ -836,6 +836,35 @@ test("legacy drag keeps a nonzero-depth segment with zero XY projection stationa
   assert.equal(moved.tip.z, pose.tip.z);
 });
 
+test("legacy drag preserves a shallow XY projection at extreme depth", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot" },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.4001, y: 0.5, z: 1e8 },
+  };
+  const original = structuredClone(pose);
+  const lengths = restLengths(species, pose);
+  const originalLength = lengths.tip;
+  const moved = dragJoint(species, pose, lengths, "tip", 0.4, 0.5001, false);
+
+  assert.ok(Math.abs(moved.tip.x - pose.pivot.x) < 1e-12);
+  assert.ok(Math.abs(moved.tip.y - (pose.pivot.y + 1e-4)) < 1e-12);
+  assert.equal(moved.tip.z, 1e8);
+  assert.equal(Math.hypot(
+    moved.tip.x - moved.pivot.x,
+    moved.tip.y - moved.pivot.y,
+    moved.tip.z - moved.pivot.z,
+  ), originalLength);
+  assert.deepEqual(pose, original, "legacy drag must not mutate its source pose");
+});
+
 test("legacy bone-length fallback expands a zero-length segment to 0.08 on drag", () => {
   const species = {
     joints: [
