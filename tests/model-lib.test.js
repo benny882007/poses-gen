@@ -899,11 +899,11 @@ test("strict drag translates the complete descendant subtree without changing it
     grandchild: { x: 0.6, y: 0.6, z: 0 },
     branch: { x: 0.4, y: 0.7, z: 0 },
   };
-  const result = tryDragJoint(species, pose, "pivot", 0.4, 0.7, false);
+  const result = tryDragJoint(species, pose, "pivot", 0.2, 0.7, false);
   assert.equal(result.status, "applied");
   const dx = result.pose.pivot.x - pose.pivot.x;
   const dy = result.pose.pivot.y - pose.pivot.y;
-  assert.ok(Math.abs(dx) < 1e-12);
+  assert.ok(Math.abs(dx + 0.2) < 1e-12);
   assert.ok(Math.abs(dy - 0.2) < 1e-12);
   assert.deepEqual(result.pose.root, pose.root);
   for (const id of ["child", "grandchild", "branch"]) {
