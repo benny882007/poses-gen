@@ -919,3 +919,28 @@ test("AnatomyDefinition solver matches legacy drag after committed 3D rotations"
   assert.ok(compared >= 40, "expected rotated differential coverage, got " + compared);
   assert.ok(skippedBoundary < compared, "too many rotated cases skipped at editing bounds");
 });
+
+test("large depth offsets do not erase a small but movable XY projection", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const points = currentPose.jointPositions;
+  points.pivot = { ...points.pivot, z: 0 };
+  points.arm = { ...points.arm, x: points.pivot.x + 1e-4, z: 1e8 };
+  points.hand = { ...points.hand, z: 1e8 };
+  const originalLength = segmentLength(points, "arm", "pivot");
+  const targetAngle = Math.PI / 2;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    points.pivot.x + 1e-4 * Math.cos(targetAngle),
+    points.pivot.y + 1e-4 * Math.sin(targetAngle),
+    { enforceConstraints: false },
+  );
+
+  assert.equal(result.status, "applied");
+  assert.ok(Math.abs(
+    segmentLength(result.pose.jointPositions, "arm", "pivot") - originalLength,
+  ) < 1e-8);
+  assert.equal(result.pose.jointPositions.arm.z, 1e8);
+  assert.ok(Math.abs(result.pose.jointPositions.arm.x - points.pivot.x) < 1e-10);
+  assert.ok(Math.abs(result.pose.jointPositions.arm.y - (points.pivot.y + 1e-4)) < 1e-10);
+  assert.equal(points.arm.x, points.pivot.x + 1e-4, "source pose must remain unchanged");
+});
