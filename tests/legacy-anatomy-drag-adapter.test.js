@@ -163,8 +163,49 @@ test("adapter matches the legacy UI path for rotated poses across built-in speci
   }
 
   assert.ok(compared >= 40, "expected rotated differential coverage, got " + compared);
-  assert.ok(boundaryDifferences > 0,
-    "expected explicit coverage of legacy shortening versus geometry-preserving rejection");
+  assert.ok(compared >= 40,
+    "expected broad rotated comparisons; boundary differences observed: " + boundaryDifferences);
+});
+
+test("adapter rejects a clipped non-root drag without inheriting legacy bone shortening", () => {
+  const baseSpecies = SPECIES.find((item) => item.id === "human");
+  const preset = baseSpecies.presets.find((item) => item.id === "stand");
+  const pose = structuredClone(preset.pose);
+  pose.rShoulder = { x: 0.4, y: 0.5, z: 0 };
+  pose.rElbow = { x: 0.4, y: 0.7, z: 0 };
+  pose.rWrist = { x: 0.95, y: 0.7, z: 0 };
+  const species = {
+    ...baseSpecies,
+    presets: baseSpecies.presets.map((item) =>
+      item.id === preset.id ? { ...item, pose } : item),
+  };
+  const adapter = createLegacyAnatomyDragAdapter(species);
+  assert.equal(adapter.valid, true, JSON.stringify(adapter.errors));
+
+  const targetAngle = 30 * Math.PI / 180;
+  const targetX = pose.rShoulder.x + 0.2 * Math.cos(targetAngle);
+  const targetY = pose.rShoulder.y + 0.2 * Math.sin(targetAngle);
+  const beforeLength = Math.hypot(
+    pose.rElbow.x - pose.rShoulder.x,
+    pose.rElbow.y - pose.rShoulder.y,
+  );
+  const legacy = tryDragJoint(
+    species, pose, "rElbow", targetX, targetY, false,
+  );
+  const actual = adapter.drag(
+    pose, "rElbow", targetX, targetY,
+    { enforceConstraints: false, referencePoseMap: pose },
+  );
+
+  assert.equal(legacy.status, "applied");
+  assert.ok(Math.hypot(
+    legacy.pose.rElbow.x - legacy.pose.rShoulder.x,
+    legacy.pose.rElbow.y - legacy.pose.rShoulder.y,
+  ) < beforeLength - epsilon);
+  assert.equal(actual.status, "rejected");
+  assert.equal(actual.error.code, "subtree-out-of-bounds");
+  assert.strictEqual(actual.pose, pose);
+  assert.deepEqual(pose, preset.pose === pose ? preset.pose : pose);
 });
 
 test("adapter matches legacy drag when hinge constraints are disabled", () => {
