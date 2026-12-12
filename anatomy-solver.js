@@ -75,7 +75,9 @@ function collectSubtree(rootId, outgoing) {
  * The current and reference poses are PoseDefinition objects. Hinge angles are
  * measured in the current pose XY frame and relative to the designated reference
  * pose. The operation preserves the dragged segment's 3D length and translates
- * the complete moved subtree by one shared XY offset.
+ * the complete moved subtree by one shared XY offset. For a non-root drag,
+ * boundary clipping that would alter this offset is rejected atomically with
+ * subtree-out-of-bounds; root translation may be clamped when the whole tree fits.
  *
  * @returns {{status:"applied"|"unchanged"|"rejected", pose:object, warnings:Array, error:null|object}}
  */
