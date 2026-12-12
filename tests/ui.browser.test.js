@@ -450,6 +450,66 @@ test("PNG export produces a valid PNG download", async () => {
 });
 
 
+test("boundary-clipped non-root drag is rejected in the UI without changing the saved pose", async () => {
+  const { page, errors } = await newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const human = SPECIES.find((item) => item.id === "human");
+  const pose = structuredClone(human.presets[0].pose);
+  pose.rShoulder = { x: 0.4, y: 0.5, z: 0 };
+  pose.rElbow = { x: 0.4, y: 0.7, z: 0 };
+  pose.rWrist = { x: 0.95, y: 0.7, z: 0 };
+  const saved = {
+    speciesId: "human",
+    presetId: human.presets[0].id,
+    pose,
+    sizeId: "768",
+    limits: false,
+    mannequin: true,
+    labels: false,
+    rotX: 0,
+    rotY: 0,
+    rotZ: 0,
+  };
+
+  await page.goto(baseUrl);
+  await page.evaluate((value) => {
+    localStorage.setItem("pose-studio-v2", JSON.stringify(value));
+  }, saved);
+  await page.reload();
+
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  const canvas = page.locator("#canvas");
+  const dimensions = await canvas.evaluate((el) => ({
+    width: Number.parseFloat(el.style.width),
+    height: Number.parseFloat(el.style.height),
+  }));
+  const projected = projectJoint(
+    pose.rElbow, dimensions.width, dimensions.height,
+  );
+  assert.equal(
+    nearest("human", pose, projected.x, projected.y,
+      dimensions.width, dimensions.height),
+    "rElbow",
+  );
+
+  const rect = await canvas.boundingBox();
+  const targetAngle = 30 * Math.PI / 180;
+  const targetX = (pose.rShoulder.x + 0.2 * Math.cos(targetAngle)) * dimensions.width;
+  const targetY = (pose.rShoulder.y + 0.2 * Math.sin(targetAngle)) * dimensions.height;
+  await page.mouse.move(rect.x + projected.x, rect.y + projected.y);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + targetX, rect.y + targetY);
+  await page.mouse.up();
+
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
+  assert.deepEqual(after, before,
+    "a boundary-rejected drag must not persist a clipped or shortened pose");
+  assert.match(await page.locator("#status").textContent(),
+    /Поддерево не помещается в границах холста без деформации сегментов/);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("rejected drag after a 3D rotation does not commit the rotation or alter storage", async () => {
   const { page, errors } = await newPage();
   await page.setViewportSize({ width: 1280, height: 900 });
