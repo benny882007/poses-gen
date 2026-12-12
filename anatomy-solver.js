@@ -289,8 +289,19 @@ export function tryDragAnatomyJoint(
   // subtree bounds would clip its translation, reject instead of shortening
   // the segment. Root translation may be clamped because no external segment
   // connects the moved subtree to an unmoved pivot.
+  const clippingScale = Math.max(
+    1,
+    Math.abs(dx), Math.abs(dy),
+    Math.abs(translateX), Math.abs(translateY),
+    Math.abs(original.x), Math.abs(original.y),
+    Math.abs(proposedX), Math.abs(proposedY),
+    Math.abs(bounds.minX), Math.abs(bounds.maxX),
+    Math.abs(bounds.minY), Math.abs(bounds.maxY),
+  );
+  const clippingTolerance = Number.EPSILON * clippingScale * 8;
   if (incomingSegment &&
-      (Math.abs(translateX - dx) > epsilon || Math.abs(translateY - dy) > epsilon)) {
+      (Math.abs(translateX - dx) > clippingTolerance ||
+       Math.abs(translateY - dy) > clippingTolerance)) {
     return rejected("subtree-out-of-bounds", "joint subtree cannot fit at the requested segment position without changing its length", undefined, warnings);
   }
   if (Math.abs(translateX) <= Number.EPSILON && Math.abs(translateY) <= Number.EPSILON) {
