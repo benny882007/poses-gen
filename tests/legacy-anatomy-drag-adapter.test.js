@@ -46,7 +46,10 @@ test("adapter preserves legacy drag behavior across all built-in presets", () =>
         for (const definition of species.joints) {
           assert.ok(Math.abs(actual.pose[definition.id].x - expected.pose[definition.id].x) < 1e-8,
             species.id + "/" + preset.id + "/" + joint.id + "/" + definition.id +
-            " x: expected " + expected.pose[definition.id].x + ", actual " + actual.pose[definition.id].x);
+            " x: expected " + expected.pose[definition.id].x + ", actual " + actual.pose[definition.id].x +
+            "; joint=" + JSON.stringify(joint) +
+            "; pivot=" + JSON.stringify(species.joints.find((item) => item.id === joint.parent)) +
+            "; posePivot=" + JSON.stringify(pose[joint.parent]));
           assert.ok(Math.abs(actual.pose[definition.id].y - expected.pose[definition.id].y) < 1e-8,
             species.id + "/" + preset.id + "/" + joint.id + "/" + definition.id + " y");
           assert.ok(Math.abs((actual.pose[definition.id].z ?? 0) - (expected.pose[definition.id].z ?? 0)) < 1e-8,
