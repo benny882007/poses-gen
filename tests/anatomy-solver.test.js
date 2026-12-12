@@ -1007,3 +1007,32 @@ test("sequential sibling-branch drags preserve 3D lengths and depth at nonzero z
   }
   assert.deepEqual(currentPose.jointPositions, original, "source pose must remain unchanged");
 });
+
+test("non-root drag rejects boundary clipping smaller than the geometry epsilon", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const points = currentPose.jointPositions;
+  const radius = 0.2;
+  const initialAngle = 120 * Math.PI / 180;
+  points.pivot = { x: 0.4, y: 0.5, z: 0 };
+  points.arm = {
+    x: points.pivot.x + radius * Math.cos(initialAngle),
+    y: points.pivot.y + radius * Math.sin(initialAngle),
+    z: 0,
+  };
+  points.hand = { x: 0.979999995, y: 0.8, z: 0 };
+  const original = structuredClone(points);
+  const targetAngle = initialAngle - 4e-8;
+  const targetX = points.pivot.x + radius * Math.cos(targetAngle);
+  const targetY = points.pivot.y + radius * Math.sin(targetAngle);
+
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm", targetX, targetY,
+    { enforceConstraints: false },
+  );
+
+  assert.equal(result.status, "rejected");
+  assert.equal(result.error.code, "subtree-out-of-bounds");
+  assert.strictEqual(result.pose, currentPose);
+  assert.deepEqual(currentPose.jointPositions, original,
+    "sub-epsilon clipping must not partially translate or shorten the incoming segment");
+});
