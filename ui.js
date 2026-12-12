@@ -5,6 +5,7 @@ import { convertLegacySpecies } from "./legacy-anatomy-converter.js";
 import { createAnatomyWorkspace } from "./anatomy-workspace.js";
 import { validateAnatomyBundle } from "./anatomy-model.js";
 import { createProjectStorage } from "./project-storage.js";
+import { createLegacyAnatomyDragAdapter } from "./legacy-anatomy-drag-adapter.js";
 import {
   restLengths,
   flipPose,
@@ -14,8 +15,6 @@ import {
   nearest,
   normalizeStoredPose,
   normalizeStoredRotation,
-  tryDragJoint,
-  tryPoseRestAngles,
 } from "./model-lib.js";
 
 const STORAGE_KEY = "pose-studio-v2";
@@ -135,6 +134,7 @@ let size = SIZES.find((s) => s.id === "768") ?? SIZES[1];
 let basePose = clonePose(species.presets[0].pose);
 let pose = basePose;
 let lengths = restLengths(species, species.presets[0].pose);
+let dragAdapter = null;
 let active = null;
 let sizeId = "768";
 let labels = false;
@@ -148,7 +148,7 @@ let storageWarningShown = false;
 let view = { w: 640, h: 640 };
 let dragId = null;
 let dragPointerId = null;
-let dragRestAngles = null;
+let dragReferencePoseMap = null;
 let dragChanged = false;
 let editorHistory = null;
 let historyGroupActive = false;
@@ -172,6 +172,7 @@ let wrapRef = els.stage;
 // ---------- Init ----------
 function init() {
   loadStored();
+  dragAdapter = createLegacyAnatomyDragAdapter(species);
   resetEditorHistory();
   resetAnatomyWorkspace();
   restoreAnatomyWorkspace();
@@ -489,6 +490,7 @@ function loadSpecies(id) {
   const preset = spec.presets[0];
   speciesId = id;
   species = spec;
+  dragAdapter = createLegacyAnatomyDragAdapter(species);
   presetId = preset.id;
   basePose = clonePose(preset.pose);
   rotX = 0;
@@ -1617,7 +1619,7 @@ function cancelDrag() {
   const pointerId = dragPointerId;
   dragId = null;
   dragPointerId = null;
-  dragRestAngles = null;
+  dragReferencePoseMap = null;
   dragChanged = false;
   active = null;
   if (pointerId !== null) {
@@ -1648,6 +1650,7 @@ function cancelActiveDrag() {
 function dragResultMessage(result) {
   const messages = {
     "zero-bone-length": "Нельзя переместить сустав: сегмент имеет нулевую длину.",
+    "zero-segment-length": "Нельзя переместить сустав: сегмент имеет нулевую длину.",
     "zero-target-direction": "Укажи направление перемещения.",
     "invalid-constraint": "Перемещение отменено: некорректные ограничения сустава.",
     "subtree-out-of-bounds": "Поддерево не помещается в границах холста.",
@@ -1659,7 +1662,9 @@ function dragResultMessage(result) {
     return messages[result.error.code] ?? "Не удалось переместить сустав.";
   }
   if (result.warnings.some((warning) =>
-    ["undefined-incoming-direction", "undefined-neutral-angle", "missing-incoming-reference"]
+    ["undefined-incoming-direction", "undefined-neutral-angle", "missing-incoming-reference",
+      "undefined-reference-incoming-direction", "undefined-reference-outgoing-direction",
+      "undefined-current-incoming-direction"]
       .includes(warning.code)
   )) {
     return "Ограничение сгиба пропущено: направление не определено.";
@@ -1676,14 +1681,9 @@ function onDown(e) {
   const id = nearest(speciesId, pose, x, y, view.w, view.h);
   if (!id) return;
 
-  // Prepare the rotated reference angles before capture, but do not commit the
-  // rotation until the first move has passed strict solver preflight.
+  // Keep the visible rotated pose as a stable hinge reference for this drag.
+  // The rotation is committed only after the first successful solver move.
   const hadRotation = rotX !== 0 || rotY !== 0 || rotZ !== 0;
-  const restResult = hadRotation ? tryPoseRestAngles(species, pose) : null;
-  if (restResult?.error) {
-    setStatus("Не удалось подготовить базовые углы для перемещения.");
-    return;
-  }
 
   try {
     canvas.setPointerCapture(e.pointerId);
@@ -1692,7 +1692,7 @@ function onDown(e) {
     return;
   }
 
-  dragRestAngles = restResult?.angles ?? null;
+  dragReferencePoseMap = hadRotation ? clonePose(pose) : null;
   dragChanged = false;
   dragId = id;
   dragPointerId = e.pointerId;
@@ -1703,15 +1703,21 @@ function onDown(e) {
 function onMove(e) {
   if (!dragId || e.pointerId !== dragPointerId) return;
   const { x, y } = pointerPos(e);
-  const result = tryDragJoint(
-    species,
+  const result = dragAdapter?.drag(
     pose,
     dragId,
     x / view.w,
     y / view.h,
-    limits,
-    dragRestAngles,
-  );
+    {
+      referencePoseMap: dragReferencePoseMap,
+      enforceConstraints: limits,
+    },
+  ) ?? {
+    status: "rejected",
+    pose,
+    warnings: [],
+    error: { code: "invalid-legacy-species" },
+  };
   if (result.status !== "applied") {
     const message = dragResultMessage(result);
     if (message) setStatus(message);
@@ -1739,7 +1745,7 @@ function onUp(e) {
   const changed = dragChanged;
   dragId = null;
   dragPointerId = null;
-  dragRestAngles = null;
+  dragReferencePoseMap = null;
   dragChanged = false;
   active = null;
   if (changed) {
