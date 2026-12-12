@@ -520,6 +520,54 @@ test("AnatomyDefinition solver matches legacy drag across built-in species and p
   assert.ok(skippedBoundary < compared, "too many cases skipped at editing bounds");
 });
 
+test("sequential sibling-branch drags preserve the previously edited subtree", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  const original = structuredClone(currentPose.jointPositions);
+  const initialLengths = new Map(anatomy.segments.map((segment) => [
+    segment.id,
+    segmentLength(original, segment.toJointId, segment.fromJointId),
+  ]));
+
+  const armTarget = 80 * Math.PI / 180;
+  const armResult = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + 0.2 * Math.cos(armTarget),
+    0.5 + 0.2 * Math.sin(armTarget),
+  );
+  assert.equal(armResult.status, "applied");
+  assert.notDeepEqual(armResult.pose.jointPositions.arm, original.arm);
+  assert.notDeepEqual(armResult.pose.jointPositions.hand, original.hand);
+  assert.deepEqual(armResult.pose.jointPositions.leg, original.leg);
+  assert.deepEqual(armResult.pose.jointPositions.root, original.root);
+  assert.deepEqual(armResult.pose.jointPositions.pivot, original.pivot);
+
+  const armBranchAfterFirstDrag = {
+    arm: structuredClone(armResult.pose.jointPositions.arm),
+    hand: structuredClone(armResult.pose.jointPositions.hand),
+  };
+  const legTarget = 115 * Math.PI / 180;
+  const legResult = tryDragAnatomyJoint(
+    anatomy, referencePose, armResult.pose, "leg",
+    0.4 + 0.2 * Math.cos(legTarget),
+    0.5 + 0.2 * Math.sin(legTarget),
+  );
+  assert.equal(legResult.status, "applied");
+  assert.notDeepEqual(legResult.pose.jointPositions.leg, original.leg);
+  assert.deepEqual(legResult.pose.jointPositions.arm, armBranchAfterFirstDrag.arm);
+  assert.deepEqual(legResult.pose.jointPositions.hand, armBranchAfterFirstDrag.hand);
+  assert.deepEqual(legResult.pose.jointPositions.root, original.root);
+  assert.deepEqual(legResult.pose.jointPositions.pivot, original.pivot);
+
+  for (const segment of anatomy.segments) {
+    assert.ok(Math.abs(
+      segmentLength(legResult.pose.jointPositions, segment.toJointId, segment.fromJointId) -
+      initialLengths.get(segment.id),
+    ) < 1e-10, segment.id + " length must remain rigid after both branch edits");
+  }
+  assert.deepEqual(currentPose.jointPositions, original,
+    "both successful operations must leave the original source pose untouched");
+});
+
 test("AnatomyDefinition solver matches legacy drag across sequential edits and preserves segment lengths", () => {
   const { anatomy, referencePose, currentPose } = fixture();
   const legacySpecies = {
