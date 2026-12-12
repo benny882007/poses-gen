@@ -170,7 +170,10 @@ export function tryDragAnatomyJoint(
     if (Math.abs(depthDelta) > length3D + epsilon) {
       return rejected("inconsistent-depth", "segment depth exceeds its 3D length");
     }
-    const planarLength = Math.sqrt(Math.max(0, length3D * length3D - depthDelta * depthDelta));
+    // The current XY projection is already available. Measuring it directly avoids
+    // catastrophic cancellation in length3D² - depthDelta² for shallow segments
+    // at large depth offsets, while preserving the same 3D segment length.
+    const planarLength = Math.hypot(original.x - pivot.x, original.y - pivot.y);
     const targetDx = targetX - pivot.x;
     const targetDy = targetY - pivot.y;
     if (Math.hypot(targetDx, targetDy) <= epsilon) {
