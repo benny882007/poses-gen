@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { tryDragAnatomyJoint } from "../anatomy-solver.js";
 import { SPECIES } from "../model-data.js";
 import { convertLegacySpecies } from "../legacy-anatomy-converter.js";
-import { dragJoint, poseRestAngles, restLengths, rotatePose3D } from "../model-lib.js";
+import { dragJoint, poseRestAngles, restLengths, rotatePose3D, tryDragJoint } from "../model-lib.js";
 
 function fixture(options = {}) {
   const anatomy = {
