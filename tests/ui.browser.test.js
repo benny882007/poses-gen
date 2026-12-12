@@ -537,8 +537,7 @@ test("boundary-clipped non-root drag is rejected in the UI without changing the 
   const redone = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-v2")));
   assert.equal(redone.rotX, 20,
     "the preserved redo action must remain executable after the rejected gesture");
-  assert.match(await page.locator("#status").textContent(),
-    /Поворот 3D/);
+  assert.equal(await slider.inputValue(), "20");
   assert.deepEqual(errors, []);
   await page.close();
 });
