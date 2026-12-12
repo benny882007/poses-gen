@@ -182,6 +182,7 @@ test("adapter rejects a clipped non-root drag without inheriting legacy bone sho
   const adapter = createLegacyAnatomyDragAdapter(species);
   assert.equal(adapter.valid, true, JSON.stringify(adapter.errors));
   const sourcePose = structuredClone(pose);
+  const epsilon = 1e-8;
 
   const targetAngle = 30 * Math.PI / 180;
   const targetX = pose.rShoulder.x + 0.2 * Math.cos(targetAngle);
