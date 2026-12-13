@@ -156,14 +156,16 @@ class ServerTests(unittest.TestCase):
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         try:
             thread.start()
-            with urlopen(
-                f"http://127.0.0.1:{httpd.server_address[1]}/project-storage.js",
-                timeout=3,
-            ) as response:
-                self.assertIn(
-                    response.headers.get_content_type(),
-                    ("text/javascript", "application/javascript"),
-                )
+            for path in ("/project-storage.js", "/anatomy-document.js"):
+                with self.subTest(path=path):
+                    with urlopen(
+                        f"http://127.0.0.1:{httpd.server_address[1]}{path}",
+                        timeout=3,
+                    ) as response:
+                        self.assertIn(
+                            response.headers.get_content_type(),
+                            ("text/javascript", "application/javascript"),
+                        )
         finally:
             httpd.shutdown()
             httpd.server_close()
