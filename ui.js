@@ -56,6 +56,11 @@ const els = {
   anatomyJointLabel: document.getElementById("anatomyJointLabel"),
   anatomyJointRole: document.getElementById("anatomyJointRole"),
   anatomyJointSide: document.getElementById("anatomyJointSide"),
+  anatomyReferencePoseInfo: document.getElementById("anatomyReferencePoseInfo"),
+  anatomyPoseX: document.getElementById("anatomyPoseX"),
+  anatomyPoseY: document.getElementById("anatomyPoseY"),
+  anatomyPoseZ: document.getElementById("anatomyPoseZ"),
+  anatomySavePosePoint: document.getElementById("anatomySavePosePoint"),
   anatomyJointProfile: document.getElementById("anatomyJointProfile"),
   anatomySaveJoint: document.getElementById("anatomySaveJoint"),
   anatomyRemoveJoint: document.getElementById("anatomyRemoveJoint"),
@@ -77,6 +82,7 @@ const els = {
   anatomySegmentSelect: document.getElementById("anatomySegmentSelect"),
   anatomySegmentRole: document.getElementById("anatomySegmentRole"),
   anatomySegmentLength: document.getElementById("anatomySegmentLength"),
+  anatomySegmentGeometryLength: document.getElementById("anatomySegmentGeometryLength"),
   anatomySegmentProfile: document.getElementById("anatomySegmentProfile"),
   anatomySaveSegment: document.getElementById("anatomySaveSegment"),
   anatomyConstraintContext: document.getElementById("anatomyConstraintContext"),
@@ -769,6 +775,11 @@ function renderAnatomyEditor() {
     renderAnatomyPreview(null);
     select.disabled = true;
     els.anatomySaveJoint.disabled = true;
+    els.anatomyPoseX.disabled = true;
+    els.anatomyPoseY.disabled = true;
+    els.anatomyPoseZ.disabled = true;
+    els.anatomySavePosePoint.disabled = true;
+    els.anatomySegmentGeometryLength.textContent = "Геометрическая длина недоступна.";
     els.anatomyRemoveJoint.disabled = true;
     els.anatomyAddButton.disabled = true;
     updateAnatomyHistoryUI();
@@ -794,6 +805,18 @@ function renderAnatomyEditor() {
   els.anatomyJointLabel.value = selected?.label ?? "";
   els.anatomyJointRole.value = selected?.role ?? "";
   els.anatomyJointSide.value = selected?.side ?? "center";
+  const referencePose = bundle.poses.find((pose) => pose.id === bundle.anatomy.referencePoseId);
+  const referencePoint = referencePose?.jointPositions[selected?.id];
+  els.anatomyReferencePoseInfo.textContent = referencePose
+    ? `Опорная поза: ${referencePose.label} (${referencePose.id}). Изменение затронет только эту позу.`
+    : "Опорная поза не найдена.";
+  els.anatomyPoseX.value = referencePoint ? String(referencePoint.x) : "";
+  els.anatomyPoseY.value = referencePoint ? String(referencePoint.y) : "";
+  els.anatomyPoseZ.value = referencePoint?.z === undefined ? "" : String(referencePoint.z);
+  els.anatomyPoseX.disabled = !referencePoint;
+  els.anatomyPoseY.disabled = !referencePoint;
+  els.anatomyPoseZ.disabled = !referencePoint;
+  els.anatomySavePosePoint.disabled = !referencePoint;
   els.anatomyJointProfile.replaceChildren();
   const noJointProfile = document.createElement("option");
   noJointProfile.value = "";
@@ -876,6 +899,16 @@ function renderAnatomyEditor() {
     els.anatomySegmentSelect.appendChild(option);
   }
   const selectedSegment = bundle.anatomy.segments.find((segment) => segment.id === anatomySelectedSegmentId);
+  if (selectedSegment && referencePose) {
+    const from = referencePose.jointPositions[selectedSegment.fromJointId];
+    const to = referencePose.jointPositions[selectedSegment.toJointId];
+    const dz = (to.z ?? 0) - (from.z ?? 0);
+    const geometricLength = Math.hypot(to.x - from.x, to.y - from.y, dz);
+    els.anatomySegmentGeometryLength.textContent =
+      `Геометрическая длина в опорной позе (3D): ${Number(geometricLength.toFixed(6))}`;
+  } else {
+    els.anatomySegmentGeometryLength.textContent = "Геометрическая длина недоступна.";
+  }
   els.anatomySegmentRole.value = selectedSegment?.role ?? "";
   els.anatomySegmentLength.value = selectedSegment?.length ?? "";
   els.anatomySegmentProfile.replaceChildren();
@@ -1280,6 +1313,33 @@ function saveSelectedAnatomyJoint() {
     { type: "update-joint", jointId: current.id, definition },
     "Параметры сустава обновлены.",
   );
+}
+
+function saveSelectedAnatomyPosePoint() {
+  const bundle = anatomyBundle();
+  const referencePose = bundle?.poses.find((pose) => pose.id === bundle.anatomy.referencePoseId);
+  const current = referencePose?.jointPositions[anatomySelectedJointId];
+  if (!current) return;
+  const xRaw = els.anatomyPoseX.value.trim();
+  const yRaw = els.anatomyPoseY.value.trim();
+  const zRaw = els.anatomyPoseZ.value.trim();
+  if (!xRaw || !yRaw || !Number.isFinite(Number(xRaw)) || !Number.isFinite(Number(yRaw))) {
+    setAnatomyStatus("Координаты X и Y должны быть конечными числами.", true);
+    return;
+  }
+  const point = { x: Number(xRaw), y: Number(yRaw) };
+  if (zRaw) {
+    if (!Number.isFinite(Number(zRaw))) {
+      setAnatomyStatus("Координата Z должна быть конечным числом.", true);
+      return;
+    }
+    point.z = Number(zRaw);
+  }
+  applyAnatomyEdit({
+    type: "update-pose",
+    poseId: referencePose.id,
+    jointPositions: { [anatomySelectedJointId]: point },
+  }, "Координаты сустава в опорной позе сохранены.");
 }
 
 function reparentSelectedAnatomySubtree() {
@@ -1845,6 +1905,7 @@ function attachListeners() {
     renderAnatomyEditor();
   });
   els.anatomySaveJoint.addEventListener("click", saveSelectedAnatomyJoint);
+  els.anatomySavePosePoint.addEventListener("click", saveSelectedAnatomyPosePoint);
   els.anatomyRemoveJoint.addEventListener("click", removeSelectedAnatomySubtree);
   els.anatomySegmentSelect.addEventListener("change", (event) => {
     anatomySelectedSegmentId = event.target.value;

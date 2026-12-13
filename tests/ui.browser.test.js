@@ -981,6 +981,31 @@ test("anatomy constructor edits a joint and keeps its own undo and redo history"
   await page.close();
 });
 
+test("anatomy constructor edits reference-pose coordinates with geometry preview and undo/redo", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  await page.locator("#anatomyEditor > summary").click();
+  await page.locator("#anatomyJointSelect").selectOption("head");
+  const head = page.locator('#anatomyPreview [data-joint-id="head"]');
+  const before = { cx: await head.getAttribute("cx"), cy: await head.getAttribute("cy") };
+  assert.equal(await page.locator("#anatomyReferencePoseInfo").innerText().then((text) => text.includes("Опорная поза:")), true);
+  assert.match(await page.locator("#anatomySegmentGeometryLength").innerText(), /3D.*\\d/);
+  await page.locator("#anatomyPoseX").fill("0.61");
+  await page.locator("#anatomyPoseY").fill("0.22");
+  await page.locator("#anatomyPoseZ").fill("0.07");
+  await page.locator("#anatomySavePosePoint").click();
+  assert.equal(await head.getAttribute("cx"), "0.61");
+  assert.equal(await head.getAttribute("cy"), "0.22");
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+  await page.locator("#anatomyUndo").click();
+  assert.deepEqual({ cx: await head.getAttribute("cx"), cy: await head.getAttribute("cy") }, before);
+  await page.locator("#anatomyRedo").click();
+  assert.equal(await head.getAttribute("cx"), "0.61");
+  assert.equal(await head.getAttribute("cy"), "0.22");
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("anatomy constructor adds an explicitly positioned joint to every preset and can undo deletion", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
