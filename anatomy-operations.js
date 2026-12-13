@@ -600,6 +600,9 @@ export function applyAnatomyOperation(bundle, operation) {
     case "remove-visual-profile":
       result = removeVisualProfile(snapshot, operation);
       break;
+    case "update-pose":
+      result = updatePose(snapshot, operation);
+      break;
     case "update-joint":
       result = updateJoint(snapshot, operation);
       break;
