@@ -1547,8 +1547,8 @@ function downloadAnatomyBundle() {
   }
   let url = null;
   try {
-    const document = createAnatomyDocument(bundle);
-    const blob = new Blob([JSON.stringify(document, null, 2)], {
+    const anatomyDocument = createAnatomyDocument(bundle);
+    const blob = new Blob([JSON.stringify(anatomyDocument, null, 2)], {
       type: "application/json",
     });
     url = URL.createObjectURL(blob);
