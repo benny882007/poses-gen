@@ -223,7 +223,7 @@ test("segment length metadata does not override the current pose geometry", () =
   const beforeLength = segmentLength(
     currentPose.jointPositions, "arm", "pivot",
   );
-  assert.equal(beforeLength, 0.2);
+  assert.ok(Math.abs(beforeLength - 0.2) < 1e-12);
 
   const angle = 35 * Math.PI / 180;
   const result = tryDragAnatomyJoint(
