@@ -972,6 +972,23 @@ test("anatomy constructor edits a joint and keeps its own undo and redo history"
 
   assert.equal(await joints.locator("option:checked").textContent().then((text) => text.includes("Test head label")), true);
   assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+  await fileInput.setInputFiles({
+    name: "future-document.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      format: "poses-gen.anatomy-document",
+      formatVersion: 2,
+      bundle: {
+        anatomy: converted.anatomy,
+        poses: converted.poses,
+        visualProfiles: converted.visualProfiles,
+      },
+    })),
+  });
+  await page.waitForFunction(() => document.querySelector("#anatomyStatus")?.textContent.includes("Импорт отклонён"));
+  assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Unsaved current edit");
+  assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
+
   await page.locator("#anatomyUndo").click();
   assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Голова");
   assert.equal(await page.locator("#anatomyRedo").isEnabled(), true);
