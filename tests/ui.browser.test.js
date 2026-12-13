@@ -1076,14 +1076,16 @@ test("anatomy constructor exports a validated bundle including edits and all pre
   for await (const chunk of stream) chunks.push(chunk);
   const bundle = JSON.parse(Buffer.concat(chunks).toString("utf8"));
 
-  assert.equal(bundle.anatomy.id, "human");
-  assert.equal(bundle.poses.length, SPECIES.find((item) => item.id === "human").presets.length);
-  assert.ok(bundle.anatomy.joints.some((joint) => joint.id === "exportedAppendage"));
-  assert.deepEqual(bundle.poses.map((pose) => pose.jointPositions.exportedAppendage), [
+  assert.equal(bundle.format, "poses-gen.anatomy-document");
+  assert.equal(bundle.formatVersion, 1);
+  assert.equal(bundle.bundle.anatomy.id, "human");
+  assert.equal(bundle.bundle.poses.length, SPECIES.find((item) => item.id === "human").presets.length);
+  assert.ok(bundle.bundle.anatomy.joints.some((joint) => joint.id === "exportedAppendage"));
+  assert.deepEqual(bundle.bundle.poses.map((pose) => pose.jointPositions.exportedAppendage), [
     { x: 0.62, y: 0.24, z: 0.08 },
     { x: 0.62, y: 0.24, z: 0.08 },
   ]);
-  assert.equal(validateAnatomyBundle(bundle).valid, true);
+  assert.equal(validateAnatomyBundle(bundle.bundle).valid, true);
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -1135,8 +1137,10 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
   const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
   const exported = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  assert.equal(exported.anatomy.id, "dragon");
-  assert.equal(validateAnatomyBundle(exported).valid, true);
+  assert.equal(exported.format, "poses-gen.anatomy-document");
+  assert.equal(exported.formatVersion, 1);
+  assert.equal(exported.bundle.anatomy.id, "dragon");
+  assert.equal(validateAnatomyBundle(exported.bundle).valid, true);
   assert.deepEqual(errors, []);
   await page.close();
 });

@@ -4,6 +4,7 @@ import { createHistory } from "./history.js";
 import { convertLegacySpecies } from "./legacy-anatomy-converter.js";
 import { createAnatomyWorkspace } from "./anatomy-workspace.js";
 import { validateAnatomyBundle } from "./anatomy-model.js";
+import { createAnatomyDocument, decodeAnatomyDocument } from "./anatomy-document.js";
 import { createProjectStorage } from "./project-storage.js";
 import { createLegacyAnatomyDragAdapter } from "./legacy-anatomy-drag-adapter.js";
 import {
@@ -1498,7 +1499,8 @@ async function importAnatomyBundleFile(event) {
     }
 
     const parsed = JSON.parse(await file.text());
-    const validation = validateAnatomyBundle(parsed);
+    const decoded = decodeAnatomyDocument(parsed);
+    const validation = decoded;
     if (!validation.valid) {
       const details = validation.errors
         .slice(0, 5)
@@ -1512,7 +1514,7 @@ async function importAnatomyBundleFile(event) {
     }
 
     // Prepare the replacement completely before touching the active workspace.
-    const nextWorkspace = createAnatomyWorkspace(parsed);
+    const nextWorkspace = createAnatomyWorkspace(decoded.bundle);
     const nextBundle = nextWorkspace.getBundle();
     anatomyWorkspace = nextWorkspace;
     anatomySelectedJointId = nextBundle.anatomy.joints[0]?.id ?? null;
@@ -1545,7 +1547,8 @@ function downloadAnatomyBundle() {
   }
   let url = null;
   try {
-    const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+    const document = createAnatomyDocument(bundle);
+    const blob = new Blob([JSON.stringify(document, null, 2)], {
       type: "application/json",
     });
     url = URL.createObjectURL(blob);
