@@ -259,19 +259,6 @@ test("root drag translates its complete subtree as one rigid group", () => {
   }
 });
 
-test("shared subtree translation is clamped without distorting its geometry", () => {
-  const { anatomy, referencePose, currentPose } = fixture();
-  const result = tryDragAnatomyJoint(
-    anatomy, referencePose, currentPose, "root", 0.99, 0.5,
-  );
-  assert.equal(result.status, "applied");
-  const dx = result.pose.jointPositions.root.x - currentPose.jointPositions.root.x;
-  for (const id of ["pivot", "arm", "hand", "leg"]) {
-    assert.ok(Math.abs(result.pose.jointPositions[id].x - currentPose.jointPositions[id].x - dx) < 1e-12);
-  }
-  assert.ok(result.pose.jointPositions.hand.x <= 0.98);
-});
-
 test("root drag clamps both axes while keeping every joint in bounds and all segments rigid", () => {
   const { anatomy, referencePose, currentPose } = fixture();
   const before = structuredClone(currentPose);
