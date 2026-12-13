@@ -272,6 +272,42 @@ function reparentSubtree(bundle, operation) {
 
 
 
+function updatePose(bundle, operation) {
+  if (typeof operation.poseId !== "string" || !operation.poseId.trim()) {
+    return failure(bundle, "INVALID_POSE_ID", "$.operation.poseId", "A target pose ID is required.");
+  }
+  const pose = bundle.poses.find((item) => item.id === operation.poseId);
+  if (!pose) {
+    return failure(bundle, "UNKNOWN_POSE", "$.operation.poseId", "Pose does not exist in this bundle.");
+  }
+  if (!isRecord(operation.jointPositions) || Object.keys(operation.jointPositions).length === 0) {
+    return failure(bundle, "INVALID_POSE_UPDATES", "$.operation.jointPositions",
+      "At least one joint coordinate update is required.");
+  }
+  const knownJointIds = new Set(bundle.anatomy.joints.map((joint) => joint.id));
+  for (const [jointId, point] of Object.entries(operation.jointPositions)) {
+    if (!knownJointIds.has(jointId)) {
+      return failure(bundle, "UNKNOWN_POSE_JOINT", "$.operation.jointPositions." + jointId,
+        "Only joints defined by this anatomy can be repositioned.");
+    }
+    if (!isRecord(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+        (point.z !== undefined && !Number.isFinite(point.z))) {
+      return failure(bundle, "INVALID_POSE_POINT", "$.operation.jointPositions." + jointId,
+        "Updated coordinates require finite x/y and optional finite z values.");
+    }
+  }
+
+  const candidate = cloneValue(bundle);
+  const targetPose = candidate.poses.find((item) => item.id === operation.poseId);
+  for (const [jointId, coordinates] of Object.entries(operation.jointPositions)) {
+    const point = targetPose.jointPositions[jointId];
+    point.x = coordinates.x;
+    point.y = coordinates.y;
+    if (coordinates.z !== undefined) point.z = coordinates.z;
+  }
+  return commit(candidate);
+}
+
 function updateJoint(bundle, operation) {
   const definition = operation.definition;
   if (!isRecord(definition) || typeof definition.id !== "string" || !definition.id.trim()) {
@@ -495,7 +531,7 @@ function renameJoint(bundle, operation) {
  * - { type: "add-joint", parentJointId, joint, segment, posePositions, constraint? }
  * - { type: "remove-subtree", jointId }
  * - { type: "reparent-subtree", jointId, newParentJointId, segment, constraint? }
- * - { type: "update-joint", jointId, definition }
+ * - { type: "update-pose", poseId, jointPositions: { [jointId]: { x, y, z? } } }\n * - { type: "update-joint", jointId, definition }
  * - { type: "update-segment", segmentId, definition }
  * - { type: "rename-joint", jointId, label }
  * - { type: "add|update-constraint", definition }

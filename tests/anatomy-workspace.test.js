@@ -168,3 +168,22 @@ test("workspace rejects invalid initial bundles without exposing a partial edito
     return true;
   });
 });
+
+test("reference-pose coordinate edits participate in workspace undo and redo", () => {
+  const source = makeBundle();
+  const workspace = createAnatomyWorkspace(source);
+  const before = workspace.getBundle();
+  const result = workspace.apply({
+    type: "update-pose",
+    poseId: source.anatomy.referencePoseId,
+    jointPositions: { tip: { x: 0.62, y: 0.24, z: 0.1 } },
+  });
+
+  assert.equal(result.valid, true);
+  assert.equal(result.recorded, true);
+  assert.deepEqual(workspace.getBundle().poses[0].jointPositions.tip,
+    { x: 0.62, y: 0.24, z: 0.1 });
+  assert.deepEqual(workspace.undo(), before);
+  assert.deepEqual(workspace.redo().poses[0].jointPositions.tip,
+    { x: 0.62, y: 0.24, z: 0.1 });
+});

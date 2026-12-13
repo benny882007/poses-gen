@@ -752,3 +752,43 @@ test("visual profile CRUD rejects incomplete renderer payloads without changing 
   assert.ok(invalid.errors.some((error) => error.code === "INVALID_VISUAL_PROFILE_KIND"));
   assert.ok(invalid.errors.some((error) => error.code === "INVALID_VISUAL_PROFILE_NUMBER"));
 });
+
+test("update-pose changes only the requested pose coordinates and preserves point metadata", () => {
+  const bundle = makeBundle();
+  const beforeAlternate = structuredClone(bundle.poses[1].jointPositions);
+  const result = applyAnatomyOperation(bundle, {
+    type: "update-pose",
+    poseId: bundle.anatomy.referencePoseId,
+    jointPositions: {
+      pivot: { x: 0.52, y: 0.58, z: 0.04 },
+      tip: { x: 0.42, y: 0.36 },
+    },
+  });
+
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.bundle.poses[0].jointPositions.pivot, { x: 0.52, y: 0.58, z: 0.04 });
+  assert.deepEqual(result.bundle.poses[0].jointPositions.tip, {
+    x: 0.42, y: 0.36, z: 0, metadata: { origin: "reference" },
+  });
+  assert.deepEqual(result.bundle.poses[1].jointPositions, beforeAlternate);
+  assert.equal(result.bundle.anatomy.referencePoseId, bundle.anatomy.referencePoseId);
+  assert.equal(JSON.stringify(bundle), JSON.stringify(makeBundle()));
+  assert.equal(validateAnatomyBundle(result.bundle).valid, true);
+});
+
+test("update-pose rejects missing poses, unknown joints, and invalid coordinates transactionally", () => {
+  const bundle = makeBundle();
+  const invalidOperations = [
+    { type: "update-pose", poseId: "missing", jointPositions: { pivot: { x: 0.4, y: 0.5 } } },
+    { type: "update-pose", poseId: bundle.anatomy.referencePoseId, jointPositions: { absent: { x: 0.4, y: 0.5 } } },
+    { type: "update-pose", poseId: bundle.anatomy.referencePoseId, jointPositions: { pivot: { x: Infinity, y: 0.5 } } },
+    { type: "update-pose", poseId: bundle.anatomy.referencePoseId, jointPositions: {} },
+  ];
+  const before = JSON.stringify(bundle);
+  for (const operation of invalidOperations) {
+    const result = applyAnatomyOperation(bundle, operation);
+    assert.equal(result.valid, false);
+    assert.equal(result.bundle, bundle);
+    assert.equal(JSON.stringify(bundle), before);
+  }
+});
