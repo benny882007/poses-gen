@@ -989,7 +989,7 @@ test("anatomy constructor edits reference-pose coordinates with geometry preview
   const head = page.locator('#anatomyPreview [data-joint-id="head"]');
   const before = { cx: await head.getAttribute("cx"), cy: await head.getAttribute("cy") };
   assert.equal(await page.locator("#anatomyReferencePoseInfo").innerText().then((text) => text.includes("Опорная поза:")), true);
-  assert.match(await page.locator("#anatomySegmentGeometryLength").innerText(), /3D.*\\d/);
+  assert.match(await page.locator("#anatomySegmentGeometryLength").innerText(), /3D.*\d/);
   await page.locator("#anatomyPoseX").fill("0.61");
   await page.locator("#anatomyPoseY").fill("0.22");
   await page.locator("#anatomyPoseZ").fill("0.07");
