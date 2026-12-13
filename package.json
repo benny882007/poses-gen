@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "npm run test:model",
-    "test:model": "node --test tests/anatomy-model.test.js tests/anatomy-operations.test.js tests/anatomy-solver.test.js tests/anatomy-workspace.test.js tests/history.test.js tests/legacy-anatomy-converter.test.js tests/legacy-anatomy-drag-adapter.test.js tests/model-lib.test.js tests/project-storage.test.js",
+    "test:model": "node --test tests/anatomy-document.test.js tests/anatomy-model.test.js tests/anatomy-operations.test.js tests/anatomy-solver.test.js tests/anatomy-workspace.test.js tests/history.test.js tests/legacy-anatomy-converter.test.js tests/legacy-anatomy-drag-adapter.test.js tests/model-lib.test.js tests/project-storage.test.js",
     "test:browser": "node --test tests/ui.browser.test.js"
   },
   "engines": {
