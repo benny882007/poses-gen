@@ -11,7 +11,7 @@ sudo install -d -m 0755 /var/www/pose-studio
 sudo install -m 0644 index.html model-data.js model-lib.js \\
   anatomy-model.js anatomy-solver.js legacy-anatomy-converter.js \\
   anatomy-operations.js anatomy-workspace.js project-storage.js \\
-  history.js ui.js /var/www/pose-studio/
+  anatomy-document.js history.js ui.js /var/www/pose-studio/
 \`\`\`
 
 Этот список соответствует браузерным модулям приложения. Не копируйте в web-root \`.git\`, \`.github\`, \`tests\`, \`node_modules\`, \`package*.json\`, \`server.py\`, документацию или локальные конфигурации.
