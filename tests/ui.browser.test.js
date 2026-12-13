@@ -1080,9 +1080,31 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
   const converted = convertLegacySpecies(dragon);
   assert.equal(converted.valid, true);
   const importedBundle = {
-    anatomy: converted.anatomy,
-    poses: converted.poses,
-    visualProfiles: converted.visualProfiles,
+    anatomy: {
+      ...converted.anatomy,
+      futureAnatomyData: { vendor: "example", revision: 3 },
+      joints: converted.anatomy.joints.map((joint) => joint.id === "head"
+        ? { ...joint, futureJointData: { source: "external-rig", flags: ["preserve"] } }
+        : joint),
+    },
+    poses: converted.poses.map((pose, index) => ({
+      ...pose,
+      futurePoseData: { source: "pose-library", index },
+      jointPositions: {
+        ...pose.jointPositions,
+        head: { ...pose.jointPositions.head, futurePointData: { confidence: 0.875 } },
+      },
+    })),
+    visualProfiles: {
+      ...converted.visualProfiles,
+      futureVisualData: { palette: "custom" },
+    },
+    futureBundleData: { owner: "test-suite", opaque: [1, "two", true] },
+  };
+  const importedDocument = {
+    format: "poses-gen.anatomy-document",
+    formatVersion: 1,
+    bundle: importedBundle,
   };
 
   await page.goto(baseUrl);
@@ -1099,9 +1121,9 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
   const storedBeforeImport = await page.evaluate(() => localStorage.getItem("pose-studio-v2"));
 
   await page.locator("#anatomyImportFile").setInputFiles({
-    name: "dragon-bundle.json",
+    name: "dragon-document.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(importedBundle)),
+    buffer: Buffer.from(JSON.stringify(importedDocument)),
   });
   await page.waitForFunction(() => document.querySelector("#anatomyStatus")?.textContent.includes("Загружена анатомия"));
 
@@ -1111,6 +1133,10 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
   assert.equal(await page.locator("#anatomyRedo").isEnabled(), false);
   assert.equal(await page.locator("#speciesBtns button.active").innerText(), "Человек");
   assert.equal(await page.evaluate(() => localStorage.getItem("pose-studio-v2")), storedBeforeImport);
+
+  await page.locator("#anatomyJointSelect").selectOption("head");
+  await page.locator("#anatomyJointLabel").fill("Edited after document import");
+  await page.locator("#anatomySaveJoint").click();
 
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#anatomyExport").click();
@@ -1123,6 +1149,16 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
   assert.equal(exported.format, "poses-gen.anatomy-document");
   assert.equal(exported.formatVersion, 1);
   assert.equal(exported.bundle.anatomy.id, "dragon");
+  assert.equal(exported.bundle.anatomy.joints.find((joint) => joint.id === "head").label,
+    "Edited after document import");
+  assert.deepEqual(exported.bundle.futureBundleData, importedBundle.futureBundleData);
+  assert.deepEqual(exported.bundle.anatomy.futureAnatomyData, importedBundle.anatomy.futureAnatomyData);
+  assert.deepEqual(exported.bundle.anatomy.joints.find((joint) => joint.id === "head").futureJointData,
+    importedBundle.anatomy.joints.find((joint) => joint.id === "head").futureJointData);
+  assert.deepEqual(exported.bundle.poses[0].futurePoseData, importedBundle.poses[0].futurePoseData);
+  assert.deepEqual(exported.bundle.poses[0].jointPositions.head.futurePointData,
+    importedBundle.poses[0].jointPositions.head.futurePointData);
+  assert.deepEqual(exported.bundle.visualProfiles.futureVisualData, importedBundle.visualProfiles.futureVisualData);
   assert.equal(validateAnatomyBundle(exported.bundle).valid, true);
   assert.deepEqual(errors, []);
   await page.close();
@@ -1177,7 +1213,7 @@ test("invalid AnatomyBundle imports preserve the current workspace and its undo 
       },
     })),
   });
-  await page.waitForFunction(() => document.querySelector("#anatomyStatus")?.textContent.includes("Импорт отклонён"));
+  await page.waitForFunction(() => document.querySelector("#anatomyStatus")?.textContent.includes("Unsupported AnatomyDocument version."));
   assert.equal(await page.locator("#anatomyJointLabel").inputValue(), "Unsaved current edit");
   assert.equal(await page.locator("#anatomyUndo").isEnabled(), true);
 
