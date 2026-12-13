@@ -867,6 +867,34 @@ test("legacy drag preserves a shallow XY projection at extreme depth", () => {
   assert.deepEqual(pose, original, "legacy drag must not mutate its source pose");
 });
 
+test("legacy drag honors an externally supplied rest length when current geometry differs", () => {
+  const species = {
+    joints: [
+      { id: "root", parent: null },
+      { id: "pivot", parent: "root" },
+      { id: "tip", parent: "pivot" },
+    ],
+  };
+  const pose = {
+    root: { x: 0.2, y: 0.5, z: 0 },
+    pivot: { x: 0.4, y: 0.5, z: 0 },
+    tip: { x: 0.6, y: 0.5, z: 0.3 },
+  };
+  const moved = dragJoint(
+    species, pose, { root: 0, pivot: 0.2, tip: 0.5 },
+    "tip", 0.4, 0.9, false,
+  );
+
+  assert.ok(Math.abs(moved.tip.x - moved.pivot.x) < 1e-12);
+  assert.ok(Math.abs(moved.tip.y - (moved.pivot.y + 0.4)) < 1e-12);
+  assert.ok(Math.abs(Math.hypot(
+    moved.tip.x - moved.pivot.x,
+    moved.tip.y - moved.pivot.y,
+    moved.tip.z - moved.pivot.z,
+  ) - 0.5) < 1e-12, "drag must preserve the supplied 3D rest length");
+  assert.equal(moved.tip.z, pose.tip.z);
+});
+
 test("legacy bone-length fallback expands a zero-length segment to 0.08 on drag", () => {
   const species = {
     joints: [
