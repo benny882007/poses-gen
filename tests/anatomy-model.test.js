@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateAnatomyDefinition, validateAnatomyBundle } from "../anatomy-model.js";
+import { calculateSegmentGeometryLength, validateAnatomyDefinition, validateAnatomyBundle } from "../anatomy-model.js";
 
 function validAnatomy() {
   return {
@@ -293,6 +293,32 @@ test("validator rejects multiple constraints controlling one outgoing segment", 
   });
   const result = validateAnatomyDefinition(anatomy);
   assert.ok(result.errors.some((error) => error.code === "DUPLICATE_OUTGOING_CONSTRAINT"));
+});
+
+test("segment geometry length handles 2D, 3D, missing Z, zero length and invalid endpoints", () => {
+  const pose = {
+    jointPositions: {
+      a: { x: 0, y: 0 },
+      b: { x: 3, y: 4 },
+      c: { x: 3, y: 4, z: 12 },
+      d: { x: 0, y: 0, z: 12 },
+      e: { x: 0, y: 0, z: 0 },
+      invalid: { x: Infinity, y: 0 },
+    },
+  };
+  assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "b" }), 5);
+  assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "c" }), 13);
+  assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "d", toJointId: "b" }), 12);
+  assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "e" }), 0);
+  assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "missing" }), null);
+  assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "invalid" }), null);
+  assert.equal(calculateSegmentGeometryLength(null, { fromJointId: "a", toJointId: "b" }), null);
+});
+
+test("bundle validator permits coincident pose points without silently rewriting them", () => {
+  const bundle = validBundle();
+  bundle.poses[0].jointPositions.pivot = { ...bundle.poses[0].jointPositions.root };
+  assert.deepEqual(validateAnatomyBundle(bundle), { valid: true, errors: [] });
 });
 
 test("bundle validator resolves reference pose and typed visual profile references", () => {

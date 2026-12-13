@@ -401,6 +401,28 @@ export function validateAnatomyDefinition(anatomy) {
 }
 
 /**
+ * Calculate the Euclidean length of a segment in a pose's 3D coordinates.
+ * Missing Z coordinates are treated as zero. Invalid or missing endpoints
+ * return null; coincident endpoints are valid and return zero.
+ *
+ * @param {object} pose
+ * @param {object} segment
+ * @returns {number | null}
+ */
+export function calculateSegmentGeometryLength(pose, segment) {
+  if (!isRecord(pose) || !isRecord(pose.jointPositions) || !isRecord(segment)) return null;
+  const from = pose.jointPositions[segment.fromJointId];
+  const to = pose.jointPositions[segment.toJointId];
+  const isPoint = (point) => isRecord(point) &&
+    Number.isFinite(point.x) && Number.isFinite(point.y) &&
+    (point.z === undefined || Number.isFinite(point.z));
+  if (!isPoint(from) || !isPoint(to)) return null;
+  const dz = (to.z ?? 0) - (from.z ?? 0);
+  const length = Math.hypot(to.x - from.x, to.y - from.y, dz);
+  return Number.isFinite(length) ? length : null;
+}
+
+/**
  * Validate an anatomy bundle and its cross-document references.
  * Visual profile payload fields are intentionally opaque until the renderer
  * contract is versioned; this validates registry shape, IDs and typed references.

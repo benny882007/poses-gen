@@ -3,7 +3,7 @@ import { SPECIES, speciesById, clonePose, KIND_COLOR } from "./model-data.js";
 import { createHistory } from "./history.js";
 import { convertLegacySpecies } from "./legacy-anatomy-converter.js";
 import { createAnatomyWorkspace } from "./anatomy-workspace.js";
-import { validateAnatomyBundle } from "./anatomy-model.js";
+import { calculateSegmentGeometryLength, validateAnatomyBundle } from "./anatomy-model.js";
 import { createAnatomyDocument, decodeAnatomyDocument } from "./anatomy-document.js";
 import { createProjectStorage } from "./project-storage.js";
 import { createLegacyAnatomyDragAdapter } from "./legacy-anatomy-drag-adapter.js";
@@ -900,12 +900,10 @@ function renderAnatomyEditor() {
   }
   const selectedSegment = bundle.anatomy.segments.find((segment) => segment.id === anatomySelectedSegmentId);
   if (selectedSegment && referencePose) {
-    const from = referencePose.jointPositions[selectedSegment.fromJointId];
-    const to = referencePose.jointPositions[selectedSegment.toJointId];
-    const dz = (to.z ?? 0) - (from.z ?? 0);
-    const geometricLength = Math.hypot(to.x - from.x, to.y - from.y, dz);
-    els.anatomySegmentGeometryLength.textContent =
-      `Геометрическая длина в опорной позе (3D): ${Number(geometricLength.toFixed(6))}`;
+    const geometricLength = calculateSegmentGeometryLength(referencePose, selectedSegment);
+    els.anatomySegmentGeometryLength.textContent = geometricLength === null
+      ? "Геометрическая длина недоступна: некорректные координаты."
+      : `Геометрическая длина в опорной позе (3D): ${Number(geometricLength.toFixed(6))}`;
   } else {
     els.anatomySegmentGeometryLength.textContent = "Геометрическая длина недоступна.";
   }
