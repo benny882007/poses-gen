@@ -216,6 +216,31 @@ test("constraints can be explicitly bypassed without mutating anatomy", () => {
   assert.ok(Math.abs(angleFrom(result.pose.jointPositions.pivot, result.pose.jointPositions.arm) - 80) < 1e-8);
 });
 
+test("segment length metadata does not override the current pose geometry", () => {
+  const { anatomy, referencePose, currentPose } = fixture();
+  anatomy.segments.find((segment) => segment.id === "pivot-arm").length = 0.9;
+
+  const beforeLength = segmentLength(
+    currentPose.jointPositions, "arm", "pivot",
+  );
+  assert.equal(beforeLength, 0.2);
+
+  const angle = 35 * Math.PI / 180;
+  const result = tryDragAnatomyJoint(
+    anatomy, referencePose, currentPose, "arm",
+    0.4 + beforeLength * Math.cos(angle),
+    0.5 + beforeLength * Math.sin(angle),
+    { enforceConstraints: false },
+  );
+
+  assert.equal(result.status, "applied");
+  const afterLength = segmentLength(
+    result.pose.jointPositions, "arm", "pivot",
+  );
+  assert.ok(Math.abs(afterLength - beforeLength) < 1e-12);
+  assert.notEqual(afterLength, anatomy.segments[1].length);
+});
+
 test("drag preserves 3D segment length, Z and descendant offsets", () => {
   const { anatomy, referencePose, currentPose } = fixture();
   const points = currentPose.jointPositions;
