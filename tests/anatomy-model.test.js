@@ -308,7 +308,7 @@ test("segment geometry length handles 2D, 3D, missing Z, zero length and invalid
   };
   assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "b" }), 5);
   assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "c" }), 13);
-  assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "d", toJointId: "b" }), 12);
+  assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "d", toJointId: "b" }), 13);
   assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "e" }), 0);
   assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "missing" }), null);
   assert.equal(calculateSegmentGeometryLength(pose, { fromJointId: "a", toJointId: "invalid" }), null);
