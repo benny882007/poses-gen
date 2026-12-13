@@ -55,6 +55,7 @@ sudo systemctl reload nginx
 curl -I https://example.com/pose-studio/
 curl -I https://example.com/pose-studio/ui.js
 curl -I https://example.com/pose-studio/project-storage.js
+curl -I https://example.com/pose-studio/anatomy-document.js
 \`\`\`
 
 Проверьте:
