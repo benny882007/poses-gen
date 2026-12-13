@@ -1160,6 +1160,33 @@ test("anatomy constructor imports a validated bundle and replaces only its own w
     importedBundle.poses[0].jointPositions.head.futurePointData);
   assert.deepEqual(exported.bundle.visualProfiles.futureVisualData, importedBundle.visualProfiles.futureVisualData);
   assert.equal(validateAnatomyBundle(exported.bundle).valid, true);
+
+  await page.locator("#anatomyImportFile").setInputFiles({
+    name: "dragon-roundtrip.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(exported)),
+  });
+  await page.waitForFunction(() => Array.from(
+    document.querySelector("#anatomyJointSelect")?.options ?? [],
+  ).some((option) => option.textContent.includes("Edited after document import")));
+
+  const roundtripDownloadPromise = page.waitForEvent("download");
+  await page.locator("#anatomyExport").click();
+  const roundtripDownload = await roundtripDownloadPromise;
+  const roundtripStream = await roundtripDownload.createReadStream();
+  const roundtripChunks = [];
+  for await (const chunk of roundtripStream) roundtripChunks.push(chunk);
+  const roundtrip = JSON.parse(Buffer.concat(roundtripChunks).toString("utf8"));
+  assert.equal(roundtrip.format, "poses-gen.anatomy-document");
+  assert.deepEqual(roundtrip.bundle.futureBundleData, importedBundle.futureBundleData);
+  assert.deepEqual(roundtrip.bundle.anatomy.futureAnatomyData, importedBundle.anatomy.futureAnatomyData);
+  assert.deepEqual(roundtrip.bundle.anatomy.joints.find((joint) => joint.id === "head").futureJointData,
+    importedBundle.anatomy.joints.find((joint) => joint.id === "head").futureJointData);
+  assert.deepEqual(roundtrip.bundle.poses[0].futurePoseData, importedBundle.poses[0].futurePoseData);
+  assert.deepEqual(roundtrip.bundle.poses[0].jointPositions.head.futurePointData,
+    importedBundle.poses[0].jointPositions.head.futurePointData);
+  assert.deepEqual(roundtrip.bundle.visualProfiles.futureVisualData, importedBundle.visualProfiles.futureVisualData);
+  assert.equal(validateAnatomyBundle(roundtrip.bundle).valid, true);
   assert.deepEqual(errors, []);
   await page.close();
 });
