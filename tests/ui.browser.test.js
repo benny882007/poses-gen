@@ -1240,7 +1240,7 @@ test("anatomy constructor edits segment metadata without changing endpoints and 
     const stream = await download.createReadStream();
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")).bundle;
   }
 
   const edited = await exportBundle();
@@ -1276,7 +1276,7 @@ test("anatomy constructor edits constraints per outgoing branch and preserves in
     const stream = await download.createReadStream();
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")).bundle;
   }
 
   await page.locator("#anatomySegmentSelect").selectOption("segment:head");
@@ -1344,7 +1344,7 @@ test("anatomy constructor can add a hinge constraint to a newly added branch", a
   const stream = await download.createReadStream();
   const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
-  const bundle = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const bundle = JSON.parse(Buffer.concat(chunks).toString("utf8")).bundle;
   const added = bundle.anatomy.constraints.find((item) => item.outgoingSegmentId === "segment:extraDigit");
   assert.deepEqual(added, {
     id: "constraint:segment:extraDigit",
@@ -1373,7 +1373,7 @@ test("anatomy constructor reparents a complete subtree, preserves every pose and
     const stream = await download.createReadStream();
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")).bundle;
   }
 
   const before = await exportBundle();
@@ -1453,7 +1453,7 @@ test("anatomy constructor manages ordered polygon surfaces with validation and u
     const stream = await download.createReadStream();
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")).bundle;
   }
 
   await page.locator("#anatomySurfaceSelect").selectOption("");
@@ -1535,7 +1535,7 @@ test("anatomy constructor manages only explicit symmetry pairs and rejects overl
     const stream = await download.createReadStream();
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")).bundle;
   }
 
   let bundle = await exportBundle();
@@ -1785,7 +1785,7 @@ test("anatomy visual profiles can be edited, assigned, and rendered in the diagn
     const stream = await download.createReadStream();
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")).bundle;
   }
 
   await page.locator("#anatomyVisualProfileSelect").selectOption("");
