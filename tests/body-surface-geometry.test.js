@@ -13,7 +13,7 @@ function geometryFor(speciesId, profile) {
   return createBodySurfaceGeometry(species, species.presets[0].pose, profile, 768, 768);
 }
 
-test("body surface geometry is generated for every built-in species", () => {
+test("body surface and torso geometry are generated for every built-in species", () => {
   for (const species of SPECIES) {
     const pose = species.presets[0].pose;
     const profile = createDefaultBodyShapeProfile(species.id);
@@ -21,10 +21,15 @@ test("body surface geometry is generated for every built-in species", () => {
     const expectedEdges = species.joints.filter((joint) => joint.parent && pose[joint.id] && pose[joint.parent]);
     assert.equal(geometry.segments.length, expectedEdges.length, species.id);
     assert.equal(geometry.joints.length, species.joints.length, species.id);
+    assert.ok(geometry.torso.length > 0, `${species.id}: torso contour missing`);
     for (const segment of geometry.segments) {
       assert.ok(segment.points.length >= 12, `${species.id}/${segment.id}: incomplete contour`);
       assert.ok(allFinite(segment.points), `${species.id}/${segment.id}: non-finite contour`);
       assert.ok(segment.startRadius > 0 && segment.endRadius > 0);
+    }
+    for (const torso of geometry.torso) {
+      assert.ok(torso.points.length >= 40, `${species.id}/${torso.id}: incomplete torso contour`);
+      assert.ok(allFinite(torso.points), `${species.id}/${torso.id}: non-finite torso contour`);
     }
     assert.ok(geometry.joints.every((joint) => Number.isFinite(joint.radius) && joint.radius > 0));
   }
@@ -40,7 +45,6 @@ test("profile parameters affect their corresponding anatomical segments", () => 
   profile.parameters.calf = 1.3;
   profile.parameters.foot = 1.2;
   const changed = geometryFor("human", profile);
-
   const segment = (geometry, id) => geometry.segments.find((item) => item.id === id);
   const joint = (geometry, id) => geometry.joints.find((item) => item.id === id);
   assert.ok(segment(changed, "rElbow").endRadius > segment(baseline, "rElbow").endRadius);
@@ -51,18 +55,21 @@ test("profile parameters affect their corresponding anatomical segments", () => 
   assert.ok(segment(changed, "rAnkle").endRadius > segment(baseline, "rAnkle").endRadius);
 });
 
-test("body shape parameters change surface width without changing pose coordinates", () => {
+test("torso profile controls alter contour widths without mutating pose", () => {
   const species = SPECIES.find((item) => item.id === "human");
   const pose = clonePose(species.presets[0].pose);
-  const before = clonePose(pose);
+  const original = clonePose(pose);
   const profile = createDefaultBodyShapeProfile(species.id);
-  const initial = createBodySurfaceGeometry(species, pose, profile, 768, 768);
-  profile.parameters.shoulders = 1.5;
-  const changed = createBodySurfaceGeometry(species, pose, profile, 768, 768);
-  const initialShoulder = initial.segments.find((segment) => segment.id === "rShoulder");
-  const changedShoulder = changed.segments.find((segment) => segment.id === "rShoulder");
-  assert.ok(changedShoulder.endRadius > initialShoulder.endRadius);
-  assert.deepEqual(pose, before);
+  const before = createBodySurfaceGeometry(species, pose, profile, 768, 768);
+  profile.parameters.waist = 1.6;
+  const after = createBodySurfaceGeometry(species, pose, profile, 768, 768);
+  assert.notDeepEqual(after.torso[0].points, before.torso[0].points);
+  assert.deepEqual(pose, original);
+});
+
+test("centaur produces separate equine and humanoid torso contours", () => {
+  const geometry = geometryFor("centaur", createDefaultBodyShapeProfile("centaur"));
+  assert.deepEqual(geometry.torso.map((item) => item.id), ["equine-torso", "human-torso"]);
 });
 
 test("pose movement changes contour placement but does not mutate the source pose", () => {
@@ -71,10 +78,8 @@ test("pose movement changes contour placement but does not mutate the source pos
   const before = createBodySurfaceGeometry(species, pose, createDefaultBodyShapeProfile(species.id), 768, 768);
   pose.rWrist.x += 0.08;
   const after = createBodySurfaceGeometry(species, pose, createDefaultBodyShapeProfile(species.id), 768, 768);
-  assert.notDeepEqual(
-    after.segments.find((segment) => segment.id === "rWrist").points,
-    before.segments.find((segment) => segment.id === "rWrist").points,
-  );
+  assert.notDeepEqual(after.segments.find((segment) => segment.id === "rWrist").points,
+    before.segments.find((segment) => segment.id === "rWrist").points);
   assert.equal(pose.rWrist.x, species.presets[0].pose.rWrist.x + 0.08);
 });
 
@@ -86,13 +91,10 @@ test("degenerate or missing segments are skipped without invalid coordinates", (
       { id: "missing", parent: "child", kind: "arm", thick: 0.02 },
     ],
   };
-  const pose = {
-    root: { x: 0.5, y: 0.5 },
-    child: { x: 0.5, y: 0.5 },
-  };
-  const profile = createDefaultBodyShapeProfile("test");
-  const geometry = createBodySurfaceGeometry(species, pose, profile, 512, 512);
+  const pose = { root: { x: 0.5, y: 0.5 }, child: { x: 0.5, y: 0.5 } };
+  const geometry = createBodySurfaceGeometry(species, pose, createDefaultBodyShapeProfile("test"), 512, 512);
   assert.equal(geometry.segments.length, 0);
   assert.equal(geometry.joints.length, 2);
+  assert.deepEqual(geometry.torso, []);
   assert.ok(geometry.joints.every((joint) => Number.isFinite(joint.center.x)));
 });

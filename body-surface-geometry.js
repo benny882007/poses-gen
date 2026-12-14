@@ -1,5 +1,6 @@
 import { bodyShapeScale } from "./body-shape-profile.js";
 import { projectJoint } from "./model-lib.js";
+import { createBodyTorsoGeometry } from "./body-torso-geometry.js";
 
 function finitePoint(point) {
   return point && Number.isFinite(point.x) && Number.isFinite(point.y);
@@ -11,19 +12,16 @@ function segmentParameter(joint) {
   if (joint.kind === "tail") return "tail";
   if (joint.kind === "wing" || /Wing/.test(id)) return "wing";
   if (joint.kind === "fin") return "fin";
-
   if (id === "pelvis" || id === "horsePelvis") return "pelvis";
   if (id === "neck") return "neck";
   if (id === "spine") return "waist";
   if (id === "chest" || id === "withers" || id === "horseSpine") return "chest";
   if (/Shoulder$/.test(id)) return "shoulders";
-
   if (/Wrist$/.test(id)) return "forearm";
   if (/Elbow$/.test(id)) return "upperArm";
   if (/Hip$/.test(id)) return "thigh";
   if (/Knee$|Hock$/.test(id)) return "calf";
   if (/Ankle$|Paw$|Hoof$/.test(id)) return "foot";
-
   if (joint.kind === "arm") return "upperArm";
   if (joint.kind === "leg") return "thigh";
   if (joint.kind === "torso") return "chest";
@@ -46,23 +44,15 @@ function taperedCapsule(from, to, startRadius, endRadius, steps = 8) {
   const dy = to.y - from.y;
   const length = Math.hypot(dx, dy);
   if (!Number.isFinite(length) || length < 1e-8) return null;
-
   const angle = Math.atan2(dy, dx);
   const points = [];
-
   for (let i = 0; i <= steps; i += 1) {
     const theta = angle + Math.PI / 2 - (Math.PI * i / steps);
-    points.push({
-      x: to.x + Math.cos(theta) * endRadius,
-      y: to.y + Math.sin(theta) * endRadius,
-    });
+    points.push({ x: to.x + Math.cos(theta) * endRadius, y: to.y + Math.sin(theta) * endRadius });
   }
   for (let i = 0; i <= steps; i += 1) {
     const theta = angle - Math.PI / 2 - (Math.PI * i / steps);
-    points.push({
-      x: from.x + Math.cos(theta) * startRadius,
-      y: from.y + Math.sin(theta) * startRadius,
-    });
+    points.push({ x: from.x + Math.cos(theta) * startRadius, y: from.y + Math.sin(theta) * startRadius });
   }
   return points;
 }
@@ -71,7 +61,7 @@ export function createBodySurfaceGeometry(species, pose, profile, width, height)
   if (!species || !Array.isArray(species.joints) || !pose ||
       !Number.isFinite(width) || width <= 0 ||
       !Number.isFinite(height) || height <= 0) {
-    return { segments: [], joints: [] };
+    return { segments: [], joints: [], torso: [] };
   }
 
   const jointsById = new Map(species.joints.map((joint) => [joint.id, joint]));
@@ -88,32 +78,18 @@ export function createBodySurfaceGeometry(species, pose, profile, width, height)
     const from = projected.get(joint.parent);
     const to = projected.get(joint.id);
     if (!parentJoint || !from || !to) continue;
-
-    const startRadius = radiusFor(
-      parentJoint, profile, height, from.scale, segmentParameter(parentJoint),
-    );
-    const endRadius = radiusFor(
-      joint, profile, height, to.scale, segmentParameter(joint),
-    );
+    const startRadius = radiusFor(parentJoint, profile, height, from.scale, segmentParameter(parentJoint));
+    const endRadius = radiusFor(joint, profile, height, to.scale, segmentParameter(joint));
     const points = taperedCapsule(from, to, startRadius, endRadius);
     if (!points) continue;
-    segments.push({
-      id: joint.id,
-      parentId: joint.parent,
-      kind: joint.kind,
-      points,
-      startRadius,
-      endRadius,
-    });
+    segments.push({ id: joint.id, parentId: joint.parent, kind: joint.kind, points, startRadius, endRadius });
   }
 
   const joints = [];
   for (const joint of species.joints) {
     const point = projected.get(joint.id);
     if (!point) continue;
-    const radius = radiusFor(
-      joint, profile, height, point.scale, jointParameter(joint),
-    );
+    const radius = radiusFor(joint, profile, height, point.scale, jointParameter(joint));
     joints.push({
       id: joint.id,
       kind: joint.kind,
@@ -122,5 +98,9 @@ export function createBodySurfaceGeometry(species, pose, profile, width, height)
     });
   }
 
-  return { segments, joints };
+  return {
+    segments,
+    joints,
+    torso: createBodyTorsoGeometry(species, pose, profile, width, height),
+  };
 }
