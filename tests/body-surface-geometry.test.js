@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SPECIES, clonePose } from "../model-data.js";
-import { createDefaultBodyShapeProfile } from "../body-shape-profile.js";
+import { BODY_SHAPE_PARAMETERS, createDefaultBodyShapeProfile } from "../body-shape-profile.js";
 import { createBodySurfaceGeometry } from "../body-surface-geometry.js";
 
 function allFinite(points) {
@@ -188,6 +188,38 @@ test("torso geometry remains available across every built-in preset", () => {
         assert.ok(torso.points.length >= 40, `${species.id}/${preset.id}/${torso.id}: incomplete contour`);
         assert.ok(allFinite(torso.points), `${species.id}/${preset.id}/${torso.id}: non-finite contour`);
         assert.ok(Number.isFinite(torso.widthFactor) && torso.widthFactor > 0 && torso.widthFactor <= 1);
+      }
+    }
+  }
+});
+
+test("torso geometry remains valid at every torso profile parameter limit", () => {
+  const torsoParameters = new Set(["pelvis", "waist", "chest", "shoulders", "neck"]);
+  for (const species of SPECIES) {
+    const expectedContours = species.id === "centaur" ? 2 : 1;
+    for (const preset of species.presets) {
+      for (const definition of BODY_SHAPE_PARAMETERS) {
+        if (!torsoParameters.has(definition.id)) continue;
+        for (const value of [definition.min, definition.max]) {
+          const profile = createDefaultBodyShapeProfile(species.id);
+          profile.parameters[definition.id] = value;
+          const geometry = createBodySurfaceGeometry(
+            species, preset.pose, profile, 768, 768,
+          );
+          assert.equal(
+            geometry.torso.length,
+            expectedContours,
+            `${species.id}/${preset.id}/${definition.id}=${value}: unexpected torso contour count`,
+          );
+          for (const torso of geometry.torso) {
+            assert.ok(torso.points.length >= 40,
+              `${species.id}/${preset.id}/${definition.id}=${value}/${torso.id}: incomplete contour`);
+            assert.ok(allFinite(torso.points),
+              `${species.id}/${preset.id}/${definition.id}=${value}/${torso.id}: non-finite contour`);
+            assert.ok(Number.isFinite(torso.widthFactor) &&
+              torso.widthFactor > 0 && torso.widthFactor <= 1);
+          }
+        }
       }
     }
   }
