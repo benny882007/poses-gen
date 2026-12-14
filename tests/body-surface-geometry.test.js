@@ -166,3 +166,29 @@ test("torso contour narrows rather than disappearing for a recoverable sharp ben
   assert.ok(geometry.torso[0].widthFactor < 1);
   assert.ok(allFinite(geometry.torso[0].points));
 });
+
+
+test("torso geometry remains available across every built-in preset", () => {
+  for (const species of SPECIES) {
+    const expectedContours = species.id === "centaur" ? 2 : 1;
+    for (const preset of species.presets) {
+      const geometry = createBodySurfaceGeometry(
+        species,
+        preset.pose,
+        createDefaultBodyShapeProfile(species.id),
+        768,
+        768,
+      );
+      assert.equal(
+        geometry.torso.length,
+        expectedContours,
+        `${species.id}/${preset.id}: unexpected torso contour count`,
+      );
+      for (const torso of geometry.torso) {
+        assert.ok(torso.points.length >= 40, `${species.id}/${preset.id}/${torso.id}: incomplete contour`);
+        assert.ok(allFinite(torso.points), `${species.id}/${preset.id}/${torso.id}: non-finite contour`);
+        assert.ok(Number.isFinite(torso.widthFactor) && torso.widthFactor > 0 && torso.widthFactor <= 1);
+      }
+    }
+  }
+});
