@@ -34,7 +34,25 @@ class ServerTests(unittest.TestCase):
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         try:
             thread.start()
-            for path in ("/index.html", "/model-data.js", "/model-lib.js", "/anatomy-model.js", "/anatomy-solver.js", "/legacy-anatomy-converter.js", "/legacy-anatomy-drag-adapter.js", "/anatomy-operations.js", "/anatomy-workspace.js", "/project-storage.js", "/anatomy-document.js", "/history.js", "/ui.js"):
+            for path in (
+                "/index.html",
+                "/model-data.js",
+                "/model-lib.js",
+                "/anatomy-model.js",
+                "/anatomy-solver.js",
+                "/legacy-anatomy-converter.js",
+                "/legacy-anatomy-drag-adapter.js",
+                "/anatomy-operations.js",
+                "/anatomy-workspace.js",
+                "/project-storage.js",
+                "/anatomy-document.js",
+                "/history.js",
+                "/body-shape-profile.js",
+                "/body-surface-geometry.js",
+                "/body-torso-geometry.js",
+                "/body-surface-renderer.js",
+                "/ui.js",
+            ):
                 with self.subTest(path=path):
                     with urlopen(
                         f"http://127.0.0.1:{httpd.server_address[1]}{path}",
@@ -156,7 +174,14 @@ class ServerTests(unittest.TestCase):
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         try:
             thread.start()
-            for path in ("/project-storage.js", "/anatomy-document.js"):
+            for path in (
+                "/project-storage.js",
+                "/anatomy-document.js",
+                "/body-shape-profile.js",
+                "/body-surface-geometry.js",
+                "/body-torso-geometry.js",
+                "/body-surface-renderer.js",
+            ):
                 with self.subTest(path=path):
                     with urlopen(
                         f"http://127.0.0.1:{httpd.server_address[1]}{path}",
