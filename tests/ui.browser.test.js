@@ -78,7 +78,7 @@ test("body surface mode and per-species shape profile persist independently", as
 
   await page.reload();
   assert.equal(await page.locator("#bodyShapeControls input[type=range]").first().inputValue(), "1.4");
-  await page.locator("#speciesBtns button").filter({ hasText: "Человек" }).click();
+  await page.getByRole("button", { name: "Человек", exact: true }).click();
   assert.equal(await page.locator("#bodyShapeControls input[type=range]").first().inputValue(), "1.25");
   await page.locator("#chkBodySurface").check();
   await page.reload();
