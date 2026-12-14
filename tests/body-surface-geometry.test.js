@@ -67,6 +67,23 @@ test("torso profile controls alter contour widths without mutating pose", () => 
   assert.deepEqual(pose, original);
 });
 
+test("torso preserves shoulder breadth and tapers only toward the neck", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const baselineProfile = createDefaultBodyShapeProfile("human");
+  const baseline = geometryFor("human", baselineProfile).torso[0];
+  assert.ok(baseline.widths[16] > baseline.widths[20] * 1.8);
+
+  const widerShouldersProfile = createDefaultBodyShapeProfile("human");
+  widerShouldersProfile.parameters.shoulders = 1.5;
+  const widerShoulders = geometryFor("human", widerShouldersProfile).torso[0];
+  assert.ok(widerShoulders.widths[16] > baseline.widths[16]);
+
+  const narrowerNeckProfile = createDefaultBodyShapeProfile("human");
+  narrowerNeckProfile.parameters.neck = 0.6;
+  const narrowerNeck = geometryFor("human", narrowerNeckProfile).torso[0];
+  assert.ok(narrowerNeck.widths[20] < baseline.widths[20]);
+});
+
 test("centaur produces separate equine and humanoid torso contours", () => {
   const geometry = geometryFor("centaur", createDefaultBodyShapeProfile("centaur"));
   assert.deepEqual(geometry.torso.map((item) => item.id), ["equine-torso", "human-torso"]);

@@ -43,7 +43,7 @@ function samplePolyline(points, t) {
   return null;
 }
 
-function profileScale(profile, t, topFactor) {
+function profileScale(profile, t) {
   const stations = [
     [0, "pelvis"],
     [0.25, "waist"],
@@ -58,12 +58,12 @@ function profileScale(profile, t, topFactor) {
     const ratio = (t - previousT) / (nextT - previousT);
     const previous = bodyShapeScale(profile, previousId);
     const next = bodyShapeScale(profile, nextId);
-    return (previous + (next - previous) * ratio) * (1 - t + t * topFactor);
+    return previous + (next - previous) * ratio;
   }
-  return bodyShapeScale(profile, "neck") * topFactor;
+  return bodyShapeScale(profile, "neck");
 }
 
-function pairWidth(points, pair, width, height, fallback = null) {
+function pairWidth(points, pair, fallback = null) {
   if (!Array.isArray(pair) || pair.length === 0) return fallback;
   if (pair.length === 1) return fallback;
   const a = points.get(pair[0]);
@@ -76,12 +76,10 @@ function createContour(layout, projected, profile) {
   const centerline = layout.chain.map((id) => projected.get(id));
   if (centerline.some((point) => !point)) return null;
 
-  const topSpan = pairWidth(projected, layout.top, 0, 0);
+  const topSpan = pairWidth(projected, layout.top);
   const bottomSpan = pairWidth(
     projected,
     layout.bottom,
-    0,
-    0,
     topSpan ? topSpan * (layout.bottomFactor ?? 0.72) : null,
   );
   if (!Number.isFinite(topSpan) || !Number.isFinite(bottomSpan) ||
@@ -104,9 +102,13 @@ function createContour(layout, projected, profile) {
     if (!Number.isFinite(length) || length < 1e-8) return null;
     const normalX = -dy / length;
     const normalY = dx / length;
-    const baseHalfWidth = (bottomSpan + (topSpan - bottomSpan) * t) / 2;
-    const taper = t === 1 ? layout.topFactor : 1;
-    const radius = Math.max(1, baseHalfWidth * profileScale(profile, t, taper));
+    const shoulderT = 0.82;
+    const taperT = Math.max(0, Math.min(1, (t - shoulderT) / (1 - shoulderT)));
+    const halfWidthAtT = t <= shoulderT
+      ? bottomSpan + (topSpan - bottomSpan) * (t / shoulderT)
+      : topSpan + (topSpan * layout.topFactor - topSpan) * taperT;
+    const baseHalfWidth = halfWidthAtT / 2;
+    const radius = Math.max(1, baseHalfWidth * profileScale(profile, t));
     widths.push(radius);
     left.push({ x: center.x + normalX * radius, y: center.y + normalY * radius });
     right.push({ x: center.x - normalX * radius, y: center.y - normalY * radius });
