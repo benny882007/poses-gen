@@ -65,15 +65,25 @@ test("body surface mode and per-species shape profile persist independently", as
     slider.value = "1.25";
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  const storedProfile = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-body-shapes-v1")));
-  assert.equal(storedProfile.human.parameters.head, 1.25);
   assert.equal(await page.evaluate(() => localStorage.getItem("pose-studio-v2")), null);
+  await page.locator("#speciesBtns button").filter({ hasText: "Дракон" }).click();
+  const dragonHeadSlider = page.locator("#bodyShapeControls input[type=range]").first();
+  await dragonHeadSlider.evaluate((slider) => {
+    slider.value = "1.4";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const storedProfiles = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-body-shapes-v1")));
+  assert.equal(storedProfiles.human.parameters.head, 1.25);
+  assert.equal(storedProfiles.dragon.parameters.head, 1.4);
 
   await page.reload();
+  assert.equal(await page.locator("#bodyShapeControls input[type=range]").first().inputValue(), "1.4");
+  await page.locator("#speciesBtns button").filter({ hasText: "Человек" }).click();
   assert.equal(await page.locator("#bodyShapeControls input[type=range]").first().inputValue(), "1.25");
   await page.locator("#chkBodySurface").check();
   await page.reload();
   assert.equal(await page.locator("#chkBodySurface").isChecked(), true);
+  assert.equal(await page.locator("#bodyShapeControls input[type=range]").first().inputValue(), "1.25");
   assert.deepEqual(errors, []);
   await page.close();
 });
