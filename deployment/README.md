@@ -8,10 +8,12 @@ Pose Studio — статическое браузерное приложение
 
 \`\`\`sh
 sudo install -d -m 0755 /var/www/pose-studio
-sudo install -m 0644 index.html model-data.js model-lib.js \\
-  anatomy-model.js anatomy-solver.js legacy-anatomy-converter.js \\
-  anatomy-operations.js anatomy-workspace.js project-storage.js \\
-  anatomy-document.js history.js ui.js /var/www/pose-studio/
+sudo install -m 0644 index.html model-data.js model-lib.js \
+  anatomy-model.js anatomy-solver.js legacy-anatomy-converter.js \
+  anatomy-operations.js anatomy-workspace.js project-storage.js \
+  anatomy-document.js history.js body-shape-profile.js \
+  body-surface-geometry.js body-torso-geometry.js \
+  body-surface-renderer.js ui.js /var/www/pose-studio/
 \`\`\`
 
 Этот список соответствует браузерным модулям приложения. Не копируйте в web-root \`.git\`, \`.github\`, \`tests\`, \`node_modules\`, \`package*.json\`, \`server.py\`, документацию или локальные конфигурации.
@@ -56,6 +58,10 @@ curl -I https://example.com/pose-studio/
 curl -I https://example.com/pose-studio/ui.js
 curl -I https://example.com/pose-studio/project-storage.js
 curl -I https://example.com/pose-studio/anatomy-document.js
+curl -I https://example.com/pose-studio/body-shape-profile.js
+curl -I https://example.com/pose-studio/body-surface-geometry.js
+curl -I https://example.com/pose-studio/body-torso-geometry.js
+curl -I https://example.com/pose-studio/body-surface-renderer.js
 \`\`\`
 
 Проверьте:
