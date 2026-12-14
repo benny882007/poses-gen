@@ -222,8 +222,7 @@ function init() {
 function loadStored() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const data = JSON.parse(raw);
+    const data = raw ? JSON.parse(raw) : {};
     if (
       data.speciesId &&
       SPECIES.some((s) => s.id === data.speciesId)

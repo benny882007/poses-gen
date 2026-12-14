@@ -56,6 +56,28 @@ async function newPage() {
   return { page, errors };
 }
 
+
+test("body surface mode and per-species shape profile persist independently", async () => {
+  const { page, errors } = await newPage();
+  await page.goto(baseUrl);
+  const firstShapeSlider = page.locator("#bodyShapeControls input[type=range]").first();
+  await firstShapeSlider.evaluate((slider) => {
+    slider.value = "1.25";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const storedProfile = await page.evaluate(() => JSON.parse(localStorage.getItem("pose-studio-body-shapes-v1")));
+  assert.equal(storedProfile.human.parameters.head, 1.25);
+  assert.equal(await page.evaluate(() => localStorage.getItem("pose-studio-v2")), null);
+
+  await page.reload();
+  assert.equal(await page.locator("#bodyShapeControls input[type=range]").first().inputValue(), "1.25");
+  await page.locator("#chkBodySurface").check();
+  await page.reload();
+  assert.equal(await page.locator("#chkBodySurface").isChecked(), true);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test("selected preset and pose survive a browser reload", async () => {
   const { page, errors } = await newPage();
   await page.goto(baseUrl);
