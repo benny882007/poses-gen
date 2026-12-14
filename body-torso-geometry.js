@@ -140,46 +140,53 @@ function createContour(layout, projected, profile) {
       topSpan <= 0 || bottomSpan <= 0) return null;
 
   const count = 20;
-  const left = [];
-  const right = [];
-  const widths = [];
-  for (let i = 0; i <= count; i += 1) {
-    const t = i / count;
-    const center = samplePolyline(centerline, t);
-    const before = samplePolyline(centerline, Math.max(0, t - 0.01));
-    const after = samplePolyline(centerline, Math.min(1, t + 0.01));
-    if (!center || !before || !after) return null;
+  const widthFactors = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4];
+  for (const widthFactor of widthFactors) {
+    const left = [];
+    const right = [];
+    const widths = [];
+    for (let i = 0; i <= count; i += 1) {
+      const t = i / count;
+      const center = samplePolyline(centerline, t);
+      const before = samplePolyline(centerline, Math.max(0, t - 0.01));
+      const after = samplePolyline(centerline, Math.min(1, t + 0.01));
+      if (!center || !before || !after) return null;
 
-    const dx = after.x - before.x;
-    const dy = after.y - before.y;
-    const length = Math.hypot(dx, dy);
-    if (!Number.isFinite(length) || length < 1e-8) return null;
-    const normalX = -dy / length;
-    const normalY = dx / length;
-    const shoulderT = 0.82;
-    const taperT = Math.max(0, Math.min(1, (t - shoulderT) / (1 - shoulderT)));
-    const halfWidthAtT = t <= shoulderT
-      ? bottomSpan + (topSpan - bottomSpan) * (t / shoulderT)
-      : topSpan + (topSpan * layout.topFactor - topSpan) * taperT;
-    const baseHalfWidth = halfWidthAtT / 2;
-    const radius = Math.max(1, baseHalfWidth * profileScale(profile, t));
-    widths.push(radius);
-    left.push({ x: center.x + normalX * radius, y: center.y + normalY * radius });
-    right.push({ x: center.x - normalX * radius, y: center.y - normalY * radius });
+      const dx = after.x - before.x;
+      const dy = after.y - before.y;
+      const length = Math.hypot(dx, dy);
+      if (!Number.isFinite(length) || length < 1e-8) return null;
+      const normalX = -dy / length;
+      const normalY = dx / length;
+      const shoulderT = 0.82;
+      const taperT = Math.max(0, Math.min(1, (t - shoulderT) / (1 - shoulderT)));
+      const halfWidthAtT = t <= shoulderT
+        ? bottomSpan + (topSpan - bottomSpan) * (t / shoulderT)
+        : topSpan + (topSpan * layout.topFactor - topSpan) * taperT;
+      const baseHalfWidth = halfWidthAtT / 2;
+      const radius = Math.max(1, baseHalfWidth * profileScale(profile, t) * widthFactor);
+      widths.push(radius);
+      left.push({ x: center.x + normalX * radius, y: center.y + normalY * radius });
+      right.push({ x: center.x - normalX * radius, y: center.y - normalY * radius });
+    }
+
+    const contour = [...left, ...right.reverse()];
+    if (isSimpleContour(contour)) {
+      return {
+        id: layout.id,
+        points: contour,
+        centerline,
+        widths,
+        widthFactor,
+      };
+    }
   }
 
-  const contour = [...left, ...right.reverse()];
   // A folded centerline can reverse its local normal and produce a bow-tie
-  // polygon. Do not send invalid geometry to Canvas; limb segments remain
-  // available as a conservative fallback for that pose.
-  if (!isSimpleContour(contour)) return null;
-
-  return {
-    id: layout.id,
-    points: contour,
-    centerline,
-    widths,
-  };
+  // polygon. Reduce the cross-section before rejecting the contour entirely.
+  // This preserves a narrower torso for recoverable bends while still keeping
+  // invalid polygons away from Canvas.
+  return null;
 }
 
 export function createBodyTorsoGeometry(species, pose, profile, width, height) {

@@ -153,3 +153,16 @@ test("folded torso centerlines do not emit self-intersecting contours", () => {
   assert.ok(geometry.segments.length > 0,
     "limb and axial segment geometry should remain available when the torso contour is rejected");
 });
+
+
+test("torso contour narrows rather than disappearing for a recoverable sharp bend", () => {
+  const species = SPECIES.find((item) => item.id === "dragon");
+  const pose = clonePose(species.presets[0].pose);
+  pose.spine = { x: 0.62, y: 0.42 };
+  const geometry = createBodySurfaceGeometry(
+    species, pose, createDefaultBodyShapeProfile("dragon"), 768, 768,
+  );
+  assert.equal(geometry.torso.length, 1);
+  assert.ok(geometry.torso[0].widthFactor < 1);
+  assert.ok(allFinite(geometry.torso[0].points));
+});
