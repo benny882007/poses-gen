@@ -7,6 +7,9 @@ import { calculateSegmentGeometryLength, validateAnatomyBundle } from "./anatomy
 import { createAnatomyDocument, decodeAnatomyDocument } from "./anatomy-document.js";
 import { createProjectStorage } from "./project-storage.js";
 import { createLegacyAnatomyDragAdapter } from "./legacy-anatomy-drag-adapter.js";
+import { BODY_SHAPE_PARAMETERS, createDefaultBodyShapeProfile, normalizeBodyShapeProfile } from "./body-shape-profile.js";
+import { createBodySurfaceGeometry } from "./body-surface-geometry.js";
+import { renderBodySurface } from "./body-surface-renderer.js";
 import {
   restLengths,
   flipPose,
@@ -19,6 +22,7 @@ import {
 } from "./model-lib.js";
 
 const STORAGE_KEY = "pose-studio-v2";
+const BODY_SHAPE_STORAGE_KEY = "pose-studio-body-shapes-v1";
 
 const SIZES = [
   { id: "512", label: "512 × 512", w: 512, h: 512 },
@@ -35,6 +39,8 @@ const els = {
   presetBtns: document.getElementById("presetBtns"),
   chkLimits: document.getElementById("chkLimits"),
   chkMannequin: document.getElementById("chkMannequin"),
+  chkBodySurface: document.getElementById("chkBodySurface"),
+  bodyShapeControls: document.getElementById("bodyShapeControls"),
   chkLabels: document.getElementById("chkLabels"),
   sizeSelect: document.getElementById("sizeSelect"),
   btnMannequin: document.getElementById("btnMannequin"),
@@ -147,6 +153,9 @@ let sizeId = "768";
 let labels = false;
 let limits = true;
 let mannequin = true;
+let bodySurfaceEnabled = false;
+let bodyShapeProfiles = {};
+let bodyShapeProfile = createDefaultBodyShapeProfile(speciesId);
 let rotX = 0;
 let rotY = 0;
 let rotZ = 0;
@@ -185,6 +194,7 @@ function init() {
   restoreAnatomyWorkspace();
   renderSpecies();
   renderPresets();
+  renderBodyShapeControls();
   updateSizeSelect();
   attachListeners();
   fitCanvas();
@@ -238,12 +248,27 @@ function loadStored() {
     }
     if (typeof data.limits === "boolean") limits = data.limits;
     if (typeof data.mannequin === "boolean") mannequin = data.mannequin;
+    if (typeof data.bodySurfaceEnabled === "boolean") bodySurfaceEnabled = data.bodySurfaceEnabled;
     if (typeof data.labels === "boolean") labels = data.labels;
   } catch {
     /* ignore */
   }
+  try {
+    const rawProfiles = localStorage.getItem(BODY_SHAPE_STORAGE_KEY);
+    const storedProfiles = rawProfiles ? JSON.parse(rawProfiles) : {};
+    if (storedProfiles && typeof storedProfiles === "object" && !Array.isArray(storedProfiles)) {
+      for (const item of SPECIES) {
+        const normalized = normalizeBodyShapeProfile(item.id, storedProfiles[item.id]);
+        if (normalized) bodyShapeProfiles[item.id] = normalized;
+      }
+    }
+  } catch {
+    bodyShapeProfiles = {};
+  }
+  bodyShapeProfile = bodyShapeProfiles[speciesId] ?? createDefaultBodyShapeProfile(speciesId);
   els.chkLimits.checked = limits;
   els.chkMannequin.checked = mannequin;
+  if (els.chkBodySurface) els.chkBodySurface.checked = bodySurfaceEnabled;
   els.chkLabels.checked = labels;
   if (els.rotXSlider) {
     els.rotXSlider.value = rotX;
@@ -263,13 +288,54 @@ function saveStored() {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ speciesId, presetId, pose: basePose, sizeId, limits, mannequin, labels, rotX, rotY, rotZ }),
+      JSON.stringify({ speciesId, presetId, pose: basePose, sizeId, limits, mannequin, bodySurfaceEnabled, labels, rotX, rotY, rotZ }),
     );
   } catch {
     if (!storageWarningShown) {
       storageWarningShown = true;
       setStatus(statusText);
     }
+  }
+}
+
+function saveBodyShapeProfiles() {
+  bodyShapeProfiles[speciesId] = bodyShapeProfile;
+  try {
+    localStorage.setItem(BODY_SHAPE_STORAGE_KEY, JSON.stringify(bodyShapeProfiles));
+  } catch {
+    setStatus("Не удалось сохранить профиль формы тела.");
+  }
+}
+
+function renderBodyShapeControls() {
+  if (!els.bodyShapeControls) return;
+  els.bodyShapeControls.replaceChildren();
+  for (const definition of BODY_SHAPE_PARAMETERS) {
+    const field = document.createElement("label");
+    field.className = "field body-shape-field";
+    const heading = document.createElement("span");
+    heading.className = "body-shape-heading";
+    const name = document.createElement("span");
+    name.textContent = definition.label;
+    const value = document.createElement("output");
+    value.textContent = bodyShapeProfile.parameters[definition.id].toFixed(2);
+    heading.append(name, value);
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = String(definition.min);
+    input.max = String(definition.max);
+    input.step = "0.01";
+    input.value = String(bodyShapeProfile.parameters[definition.id]);
+    input.setAttribute("aria-label", definition.label);
+    input.addEventListener("input", () => {
+      const nextValue = Number(input.value);
+      bodyShapeProfile.parameters[definition.id] = nextValue;
+      value.textContent = nextValue.toFixed(2);
+      saveBodyShapeProfiles();
+      paint();
+    });
+    field.append(heading, input);
+    els.bodyShapeControls.appendChild(field);
   }
 }
 
@@ -497,6 +563,7 @@ function loadSpecies(id) {
   const preset = spec.presets[0];
   speciesId = id;
   species = spec;
+  bodyShapeProfile = bodyShapeProfiles[speciesId] ?? createDefaultBodyShapeProfile(speciesId);
   dragAdapter = createLegacyAnatomyDragAdapter(species);
   presetId = preset.id;
   basePose = clonePose(preset.pose);
@@ -511,6 +578,7 @@ function loadSpecies(id) {
   restoreAnatomyWorkspace();
   renderSpecies();
   renderPresets();
+  renderBodyShapeControls();
   updateRotationUI();
   saveStored();
   resetEditorHistory();
@@ -1667,7 +1735,12 @@ function paint() {
   canvas.style.width = `${view.w}px`;
   canvas.style.height = `${view.h}px`;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  renderPose(ctx, species, pose, view.w, view.h, { labels, active, mannequin });
+  if (mannequin && bodySurfaceEnabled) {
+    const geometry = createBodySurfaceGeometry(species, pose, bodyShapeProfile, view.w, view.h);
+    renderBodySurface(ctx, species, geometry, { labels, active });
+  } else {
+    renderPose(ctx, species, pose, view.w, view.h, { labels, active, mannequin });
+  }
 }
 
 // ---------- Pointer / drag ----------
@@ -1824,11 +1897,16 @@ function exportCanvas(withLabels, asMannequin) {
   c.height = size.h;
   const cctx = c.getContext("2d");
   if (!cctx) return null;
-  renderPose(cctx, species, pose, size.w, size.h, {
-    labels: withLabels,
-    active: null,
-    mannequin: asMannequin,
-  });
+  if (asMannequin && bodySurfaceEnabled) {
+    const geometry = createBodySurfaceGeometry(species, pose, bodyShapeProfile, size.w, size.h);
+    renderBodySurface(cctx, species, geometry, { labels: withLabels, active: null });
+  } else {
+    renderPose(cctx, species, pose, size.w, size.h, {
+      labels: withLabels,
+      active: null,
+      mannequin: asMannequin,
+    });
+  }
   return c;
 }
 
@@ -1881,6 +1959,13 @@ function attachListeners() {
     saveStored();
     paint();
   });
+  if (els.chkBodySurface) {
+    els.chkBodySurface.addEventListener("change", (e) => {
+      bodySurfaceEnabled = e.target.checked;
+      saveStored();
+      paint();
+    });
+  }
   els.chkLabels.addEventListener("change", (e) => {
     labels = e.target.checked;
     saveStored();

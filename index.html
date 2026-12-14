@@ -57,6 +57,12 @@ button.reset-rot { background: rgba(255,255,255,0.08); color: var(--muted); font
     .anatomy-editor select[size] { height: 190px; }
     .anatomy-editor .btns { margin-top: 8px; }
     .anatomy-editor .hint { margin-top: 6px; }
+    details.body-shape-editor { border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: rgba(255,255,255,0.02); }
+    details.body-shape-editor > summary { cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+    .body-shape-controls { display: grid; grid-template-columns: 1fr; gap: 5px; margin-top: 8px; }
+    .body-shape-field { display: grid; gap: 3px; font-size: 0.78rem; color: var(--muted); }
+    .body-shape-heading { display: flex; justify-content: space-between; gap: 8px; }
+    .body-shape-field input { width: 100%; accent-color: var(--primary); }
     .anatomy-editor .status { position: static; transform: none; max-width: none; white-space: normal; margin-top: 8px; }
     .status {
       position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
@@ -331,6 +337,12 @@ button.reset-rot { background: rgba(255,255,255,0.08); color: var(--muted); font
       </section>
       <label class="check"><input type="checkbox" id="chkLimits" checked /> Лимиты сгиба</label>
       <label class="check"><input type="checkbox" id="chkMannequin" checked /> Объёмный манекен</label>
+      <label class="check"><input type="checkbox" id="chkBodySurface" /> Анатомическая поверхность (экспериментально)</label>
+      <details class="body-shape-editor">
+        <summary>Форма тела</summary>
+        <p class="hint">Параметры применяются в экспериментальном режиме поверхности и сохраняются отдельно для каждого вида.</p>
+        <div class="body-shape-controls" id="bodyShapeControls"></div>
+      </details>
       <label class="check"><input type="checkbox" id="chkLabels" /> Подписи</label>
       <label class="hint" style="display:block">Поворот вокруг оси X (качание вперед-назад, меняет Y,Z)</label>
       <input type="range" id="rotXSlider" min="-180" max="180" step="1" value="0" style="width:100%;margin-top:4px" />
