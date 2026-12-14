@@ -72,6 +72,56 @@ function pairWidth(points, pair, fallback = null) {
   return distance(a, b);
 }
 
+
+function cross(a, b, c) {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+function onSegment(a, b, point, epsilon = 1e-8) {
+  return Math.abs(cross(a, b, point)) <= epsilon &&
+    point.x >= Math.min(a.x, b.x) - epsilon &&
+    point.x <= Math.max(a.x, b.x) + epsilon &&
+    point.y >= Math.min(a.y, b.y) - epsilon &&
+    point.y <= Math.max(a.y, b.y) + epsilon;
+}
+
+function segmentsIntersect(a, b, c, d) {
+  const abC = cross(a, b, c);
+  const abD = cross(a, b, d);
+  const cdA = cross(c, d, a);
+  const cdB = cross(c, d, b);
+  if (((abC > 1e-8 && abD < -1e-8) || (abC < -1e-8 && abD > 1e-8)) &&
+      ((cdA > 1e-8 && cdB < -1e-8) || (cdA < -1e-8 && cdB > 1e-8))) return true;
+  return onSegment(a, b, c) || onSegment(a, b, d) ||
+    onSegment(c, d, a) || onSegment(c, d, b);
+}
+
+function isSimpleContour(points) {
+  if (!Array.isArray(points) || points.length < 3) return false;
+  let twiceArea = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const current = points[i];
+    const next = points[(i + 1) % points.length];
+    if (!Number.isFinite(current.x) || !Number.isFinite(current.y) ||
+        distance(current, next) < 1e-8) return false;
+    twiceArea += current.x * next.y - next.x * current.y;
+  }
+  if (!Number.isFinite(twiceArea) || Math.abs(twiceArea) < 1e-6) return false;
+
+  const count = points.length;
+  for (let i = 0; i < count; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % count];
+    for (let j = i + 1; j < count; j += 1) {
+      if (j === i || j === (i + 1) % count || (j + 1) % count === i) continue;
+      const c = points[j];
+      const d = points[(j + 1) % count];
+      if (segmentsIntersect(a, b, c, d)) return false;
+    }
+  }
+  return true;
+}
+
 function createContour(layout, projected, profile) {
   const rawCenterline = layout.chain.map((id) => projected.get(id));
   if (rawCenterline.some((point) => !point)) return null;
@@ -118,9 +168,15 @@ function createContour(layout, projected, profile) {
     right.push({ x: center.x - normalX * radius, y: center.y - normalY * radius });
   }
 
+  const contour = [...left, ...right.reverse()];
+  // A folded centerline can reverse its local normal and produce a bow-tie
+  // polygon. Do not send invalid geometry to Canvas; limb segments remain
+  // available as a conservative fallback for that pose.
+  if (!isSimpleContour(contour)) return null;
+
   return {
     id: layout.id,
-    points: [...left, ...right.reverse()],
+    points: contour,
     centerline,
     widths,
   };

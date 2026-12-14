@@ -138,3 +138,18 @@ test("degenerate or missing segments are skipped without invalid coordinates", (
   assert.deepEqual(geometry.torso, []);
   assert.ok(geometry.joints.every((joint) => Number.isFinite(joint.center.x)));
 });
+
+
+test("folded torso centerlines do not emit self-intersecting contours", () => {
+  const species = SPECIES.find((item) => item.id === "dragon");
+  const pose = clonePose(species.presets[0].pose);
+  pose.pelvis = { x: 0.5, y: 0.5 };
+  pose.spine = { x: 0.5, y: 0.35 };
+  pose.chest = { x: 0.5, y: 0.5 };
+  const geometry = createBodySurfaceGeometry(
+    species, pose, createDefaultBodyShapeProfile("dragon"), 768, 768,
+  );
+  assert.deepEqual(geometry.torso, []);
+  assert.ok(geometry.segments.length > 0,
+    "limb and axial segment geometry should remain available when the torso contour is rejected");
+});
