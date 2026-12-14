@@ -49,8 +49,17 @@ export function renderBodySurface(ctx, species, geometry, options = {}) {
     fillPolygon(ctx, segment.points, gradient, null);
   }
 
+  const jointDegree = new Map();
+  for (const segment of geometry?.segments ?? []) {
+    if (segment.parentId) jointDegree.set(segment.parentId, (jointDegree.get(segment.parentId) ?? 0) + 1);
+    if (segment.id) jointDegree.set(segment.id, (jointDegree.get(segment.id) ?? 0) + 1);
+  }
+
   for (const joint of geometry?.joints ?? []) {
-    const radius = Math.max(2, joint.radius * (joint.kind === "head" ? 1 : 1));
+    // Two adjoining tapered segments already share the same endpoint radius.
+    // Suppress their intermediate joint discs to avoid a ball-and-socket look.
+    if (jointDegree.get(joint.id) === 2) continue;
+    const radius = Math.max(2, joint.radius);
     const gradient = ctx.createRadialGradient(
       joint.center.x - radius * 0.3,
       joint.center.y - radius * 0.3,
