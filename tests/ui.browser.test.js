@@ -487,6 +487,7 @@ test("boundary-clipped non-root drag is rejected in the UI without changing the 
     sizeId: "768",
     limits: false,
     mannequin: true,
+    bodySurfaceEnabled: false,
     labels: false,
     rotX: 0,
     rotY: 0,
