@@ -4,6 +4,32 @@ import { SPECIES, clonePose } from "../model-data.js";
 import { BODY_SHAPE_PARAMETERS, createDefaultBodyShapeProfile } from "../body-shape-profile.js";
 import { createBodySurfaceGeometry } from "../body-surface-geometry.js";
 
+
+function distanceToSegment(point, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared > 0
+    ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared))
+    : 0;
+  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
+}
+
+function distanceToContour(point, contour) {
+  let inside = false;
+  let minimum = Infinity;
+  for (let i = 0, j = contour.length - 1; i < contour.length; j = i, i += 1) {
+    const a = contour[i];
+    const b = contour[j];
+    if ((a.y > point.y) !== (b.y > point.y) &&
+        point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+    minimum = Math.min(minimum, distanceToSegment(point, a, b));
+  }
+  return inside ? 0 : minimum;
+}
+
 function allFinite(points) {
   return points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
 }
@@ -220,6 +246,39 @@ test("torso geometry remains valid at every torso profile parameter limit", () =
               torso.widthFactor > 0 && torso.widthFactor <= 1);
           }
         }
+      }
+    }
+  }
+});
+
+test("torso contours meet their limb attachment joints in default profiles", () => {
+  const attachments = {
+    human: [["human-torso", ["rHip", "lHip", "rShoulder", "lShoulder"]]],
+    anthro: [["human-torso", ["rHip", "lHip", "rShoulder", "lShoulder"]]],
+    hybrid: [["human-torso", ["rHip", "lHip", "rShoulder", "lShoulder"]]],
+    fairy: [["human-torso", ["rHip", "lHip", "rShoulder", "lShoulder"]]],
+    mermaid: [["human-torso", ["pelvis", "rShoulder", "lShoulder"]]],
+    beast: [["quadruped-torso", ["rHip", "lHip", "rShoulder", "lShoulder"]]],
+    dragon: [["draconic-torso", ["rHip", "lHip", "rShoulder", "lShoulder"]]],
+    centaur: [
+      ["equine-torso", ["rrHip", "rlHip", "frHip", "flHip"]],
+      ["human-torso", ["pelvis", "rShoulder", "lShoulder"]],
+    ],
+  };
+
+  for (const species of SPECIES) {
+    const profile = createDefaultBodyShapeProfile(species.id);
+    const geometry = geometryFor(species.id, profile);
+    const joints = new Map(geometry.joints.map((joint) => [joint.id, joint]));
+    for (const [torsoId, jointIds] of attachments[species.id]) {
+      const torso = geometry.torso.find((item) => item.id === torsoId);
+      assert.ok(torso, `${species.id}/${torsoId}: torso contour missing`);
+      for (const jointId of jointIds) {
+        const joint = joints.get(jointId);
+        assert.ok(joint, `${species.id}/${jointId}: attachment joint missing`);
+        const gap = distanceToContour(joint.center, torso.points);
+        assert.ok(gap <= joint.radius,
+          `${species.id}/${torsoId}/${jointId}: torso-to-joint gap ${gap.toFixed(2)} exceeds joint radius ${joint.radius.toFixed(2)}`);
       }
     }
   }
