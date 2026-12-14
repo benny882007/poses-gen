@@ -36,7 +36,7 @@ export function renderBodySurface(ctx, species, geometry, options = {}) {
     const gradient = ctx.createLinearGradient(first.x, first.y, last.x, last.y);
     gradient.addColorStop(0, KIND_COLOR.torso[0]);
     gradient.addColorStop(1, KIND_COLOR.torso[1]);
-    fillPolygon(ctx, torso.points, gradient, "rgba(255,235,220,0.3)");
+    fillPolygon(ctx, torso.points, gradient, null);
   }
 
   for (const segment of geometry?.segments ?? []) {
@@ -46,7 +46,7 @@ export function renderBodySurface(ctx, species, geometry, options = {}) {
     const gradient = ctx.createLinearGradient(first.x, first.y, last.x, last.y);
     gradient.addColorStop(0, colors[0]);
     gradient.addColorStop(1, colors[1]);
-    fillPolygon(ctx, segment.points, gradient);
+    fillPolygon(ctx, segment.points, gradient, null);
   }
 
   for (const joint of geometry?.joints ?? []) {

@@ -41,6 +41,8 @@ test("surface renderer draws torso, segments, joints, membranes and labels", () 
   assert.ok(ctx.calls.some((call) => call[0] === "fillRect"));
   assert.ok(ctx.calls.some((call) => call[0] === "fillText"));
   assert.ok(ctx.calls.filter((call) => call[0] === "fill").length >= 4);
+  assert.equal(ctx.calls.filter((call) => call[0] === "stroke").length, 1,
+    "only the independent membrane outline is stroked; overlapping body contours must not show internal seams");
 });
 
 test("surface renderer safely accepts empty geometry", () => {
