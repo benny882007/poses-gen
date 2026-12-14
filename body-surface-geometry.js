@@ -1,19 +1,44 @@
 import { bodyShapeScale } from "./body-shape-profile.js";
 import { projectJoint } from "./model-lib.js";
 
-const PARAMETER_BY_KIND = Object.freeze({
-  head: "head",
-  torso: "chest",
-  arm: "upperArm",
-  leg: "thigh",
-  tail: "tail",
-  wing: "wing",
-  fin: "fin",
-  snout: "head",
-});
-
 function finitePoint(point) {
   return point && Number.isFinite(point.x) && Number.isFinite(point.y);
+}
+
+function segmentParameter(joint) {
+  const id = joint.id;
+  if (joint.kind === "head" || joint.kind === "snout") return "head";
+  if (joint.kind === "tail") return "tail";
+  if (joint.kind === "wing" || /Wing/.test(id)) return "wing";
+  if (joint.kind === "fin") return "fin";
+
+  if (id === "pelvis" || id === "horsePelvis") return "pelvis";
+  if (id === "neck") return "neck";
+  if (id === "spine") return "waist";
+  if (id === "chest" || id === "withers" || id === "horseSpine") return "chest";
+  if (/Shoulder$/.test(id)) return "shoulders";
+
+  if (/Wrist$/.test(id)) return "forearm";
+  if (/Elbow$/.test(id)) return "upperArm";
+  if (/Hip$/.test(id)) return "thigh";
+  if (/Knee$|Hock$/.test(id)) return "calf";
+  if (/Ankle$|Paw$|Hoof$/.test(id)) return "foot";
+
+  if (joint.kind === "arm") return "upperArm";
+  if (joint.kind === "leg") return "thigh";
+  if (joint.kind === "torso") return "chest";
+  return "chest";
+}
+
+function jointParameter(joint) {
+  if (/Wrist$/.test(joint.id)) return "hand";
+  return segmentParameter(joint);
+}
+
+function radiusFor(joint, profile, height, pointScale, parameter) {
+  const scale = bodyShapeScale(profile, parameter ?? segmentParameter(joint));
+  const base = Number.isFinite(joint.thick) && joint.thick > 0 ? joint.thick : 0.015;
+  return Math.max(1, base * height * scale * pointScale);
 }
 
 function taperedCapsule(from, to, startRadius, endRadius, steps = 8) {
@@ -22,8 +47,6 @@ function taperedCapsule(from, to, startRadius, endRadius, steps = 8) {
   const length = Math.hypot(dx, dy);
   if (!Number.isFinite(length) || length < 1e-8) return null;
 
-  const nx = -dy / length;
-  const ny = dx / length;
   const angle = Math.atan2(dy, dx);
   const points = [];
 
@@ -42,13 +65,6 @@ function taperedCapsule(from, to, startRadius, endRadius, steps = 8) {
     });
   }
   return points;
-}
-
-function radiusFor(joint, profile, height, pointScale) {
-  const parameter = PARAMETER_BY_KIND[joint.kind] ?? "chest";
-  const scale = bodyShapeScale(profile, parameter);
-  const base = Number.isFinite(joint.thick) && joint.thick > 0 ? joint.thick : 0.015;
-  return Math.max(1, base * height * scale * pointScale);
 }
 
 export function createBodySurfaceGeometry(species, pose, profile, width, height) {
@@ -73,8 +89,12 @@ export function createBodySurfaceGeometry(species, pose, profile, width, height)
     const to = projected.get(joint.id);
     if (!parentJoint || !from || !to) continue;
 
-    const startRadius = radiusFor(parentJoint, profile, height, from.scale);
-    const endRadius = radiusFor(joint, profile, height, to.scale);
+    const startRadius = radiusFor(
+      parentJoint, profile, height, from.scale, segmentParameter(parentJoint),
+    );
+    const endRadius = radiusFor(
+      joint, profile, height, to.scale, segmentParameter(joint),
+    );
     const points = taperedCapsule(from, to, startRadius, endRadius);
     if (!points) continue;
     segments.push({
@@ -91,7 +111,9 @@ export function createBodySurfaceGeometry(species, pose, profile, width, height)
   for (const joint of species.joints) {
     const point = projected.get(joint.id);
     if (!point) continue;
-    const radius = radiusFor(joint, profile, height, point.scale);
+    const radius = radiusFor(
+      joint, profile, height, point.scale, jointParameter(joint),
+    );
     joints.push({
       id: joint.id,
       kind: joint.kind,

@@ -8,6 +8,11 @@ function allFinite(points) {
   return points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
 }
 
+function geometryFor(speciesId, profile) {
+  const species = SPECIES.find((item) => item.id === speciesId);
+  return createBodySurfaceGeometry(species, species.presets[0].pose, profile, 768, 768);
+}
+
 test("body surface geometry is generated for every built-in species", () => {
   for (const species of SPECIES) {
     const pose = species.presets[0].pose;
@@ -25,28 +30,47 @@ test("body surface geometry is generated for every built-in species", () => {
   }
 });
 
+test("profile parameters affect their corresponding anatomical segments", () => {
+  const profile = createDefaultBodyShapeProfile("human");
+  const baseline = geometryFor("human", profile);
+  profile.parameters.upperArm = 1.5;
+  profile.parameters.forearm = 1.6;
+  profile.parameters.hand = 1.7;
+  profile.parameters.thigh = 1.4;
+  profile.parameters.calf = 1.3;
+  profile.parameters.foot = 1.2;
+  const changed = geometryFor("human", profile);
+
+  const segment = (geometry, id) => geometry.segments.find((item) => item.id === id);
+  const joint = (geometry, id) => geometry.joints.find((item) => item.id === id);
+  assert.ok(segment(changed, "rElbow").endRadius > segment(baseline, "rElbow").endRadius);
+  assert.ok(segment(changed, "rWrist").endRadius > segment(baseline, "rWrist").endRadius);
+  assert.ok(joint(changed, "rWrist").radius > joint(baseline, "rWrist").radius);
+  assert.ok(segment(changed, "rHip").endRadius > segment(baseline, "rHip").endRadius);
+  assert.ok(segment(changed, "rKnee").endRadius > segment(baseline, "rKnee").endRadius);
+  assert.ok(segment(changed, "rAnkle").endRadius > segment(baseline, "rAnkle").endRadius);
+});
+
 test("body shape parameters change surface width without changing pose coordinates", () => {
   const species = SPECIES.find((item) => item.id === "human");
   const pose = clonePose(species.presets[0].pose);
   const before = clonePose(pose);
   const profile = createDefaultBodyShapeProfile(species.id);
   const initial = createBodySurfaceGeometry(species, pose, profile, 768, 768);
-  profile.parameters.upperArm = 1.5;
+  profile.parameters.shoulders = 1.5;
   const changed = createBodySurfaceGeometry(species, pose, profile, 768, 768);
-  const initialArm = initial.segments.find((segment) => segment.id === "rElbow");
-  const changedArm = changed.segments.find((segment) => segment.id === "rElbow");
-  assert.ok(changedArm.startRadius > initialArm.startRadius);
-  assert.ok(changedArm.endRadius > initialArm.endRadius);
+  const initialShoulder = initial.segments.find((segment) => segment.id === "rShoulder");
+  const changedShoulder = changed.segments.find((segment) => segment.id === "rShoulder");
+  assert.ok(changedShoulder.endRadius > initialShoulder.endRadius);
   assert.deepEqual(pose, before);
 });
 
 test("pose movement changes contour placement but does not mutate the source pose", () => {
   const species = SPECIES.find((item) => item.id === "human");
   const pose = clonePose(species.presets[0].pose);
-  const profile = createDefaultBodyShapeProfile(species.id);
-  const before = createBodySurfaceGeometry(species, pose, profile, 768, 768);
+  const before = createBodySurfaceGeometry(species, pose, createDefaultBodyShapeProfile(species.id), 768, 768);
   pose.rWrist.x += 0.08;
-  const after = createBodySurfaceGeometry(species, pose, profile, 768, 768);
+  const after = createBodySurfaceGeometry(species, pose, createDefaultBodyShapeProfile(species.id), 768, 768);
   assert.notDeepEqual(
     after.segments.find((segment) => segment.id === "rWrist").points,
     before.segments.find((segment) => segment.id === "rWrist").points,
