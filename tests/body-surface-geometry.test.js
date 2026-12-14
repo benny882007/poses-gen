@@ -89,6 +89,29 @@ test("centaur produces separate equine and humanoid torso contours", () => {
   assert.deepEqual(geometry.torso.map((item) => item.id), ["equine-torso", "human-torso"]);
 });
 
+
+test("torso centerline tolerates coincident intermediate joints", () => {
+  const species = SPECIES.find((item) => item.id === "dragon");
+  const pose = clonePose(species.presets[0].pose);
+  pose.spine = { ...pose.pelvis };
+  const geometry = createBodySurfaceGeometry(
+    species, pose, createDefaultBodyShapeProfile("dragon"), 768, 768,
+  );
+  assert.equal(geometry.torso.length, 1);
+  assert.equal(geometry.torso[0].id, "draconic-torso");
+  assert.ok(allFinite(geometry.torso[0].points));
+});
+
+test("torso is omitted when its centerline collapses to one point", () => {
+  const species = SPECIES.find((item) => item.id === "human");
+  const pose = clonePose(species.presets[0].pose);
+  pose.neck = { ...pose.pelvis };
+  const geometry = createBodySurfaceGeometry(
+    species, pose, createDefaultBodyShapeProfile("human"), 768, 768,
+  );
+  assert.deepEqual(geometry.torso, []);
+});
+
 test("pose movement changes contour placement but does not mutate the source pose", () => {
   const species = SPECIES.find((item) => item.id === "human");
   const pose = clonePose(species.presets[0].pose);

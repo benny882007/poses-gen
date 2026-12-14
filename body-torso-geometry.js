@@ -73,8 +73,12 @@ function pairWidth(points, pair, fallback = null) {
 }
 
 function createContour(layout, projected, profile) {
-  const centerline = layout.chain.map((id) => projected.get(id));
-  if (centerline.some((point) => !point)) return null;
+  const rawCenterline = layout.chain.map((id) => projected.get(id));
+  if (rawCenterline.some((point) => !point)) return null;
+  const centerline = rawCenterline.filter((point, index) =>
+    index === 0 || distance(rawCenterline[index - 1], point) > 1e-8,
+  );
+  if (centerline.length < 2) return null;
 
   const topSpan = pairWidth(projected, layout.top);
   const bottomSpan = pairWidth(
