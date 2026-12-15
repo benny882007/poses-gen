@@ -11,50 +11,55 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest run for a given branch/PR.
+concurrency:
+  group: pose-studio-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     # The image contains the matching Playwright version, Chromium and browser
     # system dependencies. Avoid downloading them through apt on every run.
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - name: Cache npm packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.npm
-          key: npm-${{ runner.os }}-node22-${{ hashFiles('package.json') }}
+          key: npm-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
           restore-keys: |
             npm-${{ runner.os }}-node22-
       - name: Install development dependencies
+        id: install
         run: npm install
       - name: Audit development dependencies
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm audit --audit-level=high
       - name: Check JavaScript syntax
         run: |
-          node --check model-data.js
-          node --check model-lib.js
-          node --check ui.js
-          node --check tests/model-lib.test.js
-          node --check tests/ui.browser.test.js
+          find . -type f -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -r -n1 node --check
       - name: Run model regression tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm test
       - name: Run browser UI tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:browser
       - name: Run local server smoke tests
         if: ${{ !cancelled() }}
         run: python -m unittest discover -s tests -p 'test_server.py' -v
-      - name: Compile Python server
+      - name: Compile Python sources
         if: ${{ !cancelled() }}
-        run: python -m py_compile server.py
+        run: python -m compileall -q server.py tests .grok/skills
