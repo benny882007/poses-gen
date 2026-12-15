@@ -12,7 +12,7 @@ const TORSO_LAYOUTS = Object.freeze({
     { id: "equine-torso", chain: ["horsePelvis", "horseSpine", "withers"], bottom: ["rrHip", "rlHip"], top: ["frHip", "flHip"], topFactor: 1, bottomCenter: true, topCenter: true },
     { id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36, topCenter: true, topCenterBeforeEnd: true },
   ],
-  dragon: [{ id: "draconic-torso", chain: ["pelvis", "spine", "chest"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.82, topCenter: true, topCenterBeforeEnd: true }],
+  dragon: [{ id: "draconic-torso", chain: ["pelvis", "spine", "chest"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.82, bottomCenter: true, topCenter: true }],
 });
 
 function distance(a, b) {
