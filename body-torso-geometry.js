@@ -139,10 +139,10 @@ function createContour(layout, projected, profile) {
     const first = projected.get(layout.top[0]);
     const second = projected.get(layout.top[1]);
     if (first && second) {
-      rawCenterline[rawCenterline.length - 1] = {
+      rawCenterline.push({
         x: (first.x + second.x) / 2,
         y: (first.y + second.y) / 2,
-      };
+      });
     }
   }
   const centerline = rawCenterline.filter((point, index) =>
