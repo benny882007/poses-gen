@@ -7,7 +7,7 @@ const TORSO_LAYOUTS = Object.freeze({
   hybrid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34 }],
   fairy: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34 }],
   mermaid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36 }],
-  beast: [{ id: "quadruped-torso", chain: ["pelvis", "spine", "withers"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.78 }],
+  beast: [{ id: "quadruped-torso", chain: ["pelvis", "spine", "withers"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.78, bottomCenter: true }],
   centaur: [
     { id: "equine-torso", chain: ["horsePelvis", "horseSpine", "withers"], bottom: ["rrHip", "rlHip"], top: ["frHip", "flHip"], topFactor: 0.78 },
     { id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36 },
@@ -125,6 +125,16 @@ function isSimpleContour(points) {
 function createContour(layout, projected, profile) {
   const rawCenterline = layout.chain.map((id) => projected.get(id));
   if (rawCenterline.some((point) => !point)) return null;
+  if (layout.bottomCenter && Array.isArray(layout.bottom) && layout.bottom.length >= 2) {
+    const first = projected.get(layout.bottom[0]);
+    const second = projected.get(layout.bottom[1]);
+    if (first && second) {
+      rawCenterline[0] = {
+        x: (first.x + second.x) / 2,
+        y: (first.y + second.y) / 2,
+      };
+    }
+  }
   const centerline = rawCenterline.filter((point, index) =>
     index === 0 || distance(rawCenterline[index - 1], point) > 1e-8,
   );
