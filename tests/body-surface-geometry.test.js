@@ -251,7 +251,7 @@ test("torso geometry remains valid at every torso profile parameter limit", () =
   }
 });
 
-test("torso contours meet their limb attachment joints in default profiles", () => {
+test("torso contours meet their limb attachment joints across every built-in preset", () => {
   const attachments = {
     human: [["human-torso", ["rHip", "lHip", "rShoulder", "lShoulder"]]],
     anthro: [["human-torso", ["rHip", "lHip", "rShoulder", "lShoulder"]]],
@@ -267,18 +267,22 @@ test("torso contours meet their limb attachment joints in default profiles", () 
   };
 
   for (const species of SPECIES) {
-    const profile = createDefaultBodyShapeProfile(species.id);
-    const geometry = geometryFor(species.id, profile);
-    const joints = new Map(geometry.joints.map((joint) => [joint.id, joint]));
-    for (const [torsoId, jointIds] of attachments[species.id]) {
-      const torso = geometry.torso.find((item) => item.id === torsoId);
-      assert.ok(torso, `${species.id}/${torsoId}: torso contour missing`);
-      for (const jointId of jointIds) {
-        const joint = joints.get(jointId);
-        assert.ok(joint, `${species.id}/${jointId}: attachment joint missing`);
-        const gap = distanceToContour(joint.center, torso.points);
-        assert.ok(gap <= joint.radius,
-          `${species.id}/${torsoId}/${jointId}: torso-to-joint gap ${gap.toFixed(2)} exceeds joint radius ${joint.radius.toFixed(2)}`);
+    for (const preset of species.presets) {
+      const profile = createDefaultBodyShapeProfile(species.id);
+      const geometry = createBodySurfaceGeometry(
+        species, preset.pose, profile, 768, 768,
+      );
+      const joints = new Map(geometry.joints.map((joint) => [joint.id, joint]));
+      for (const [torsoId, jointIds] of attachments[species.id]) {
+        const torso = geometry.torso.find((item) => item.id === torsoId);
+        assert.ok(torso, `${species.id}/${preset.id}/${torsoId}: torso contour missing`);
+        for (const jointId of jointIds) {
+          const joint = joints.get(jointId);
+          assert.ok(joint, `${species.id}/${preset.id}/${jointId}: attachment joint missing`);
+          const gap = distanceToContour(joint.center, torso.points);
+          assert.ok(gap <= joint.radius,
+            `${species.id}/${preset.id}/${torsoId}/${jointId}: torso-to-joint gap ${gap.toFixed(2)} exceeds joint radius ${joint.radius.toFixed(2)}`);
+        }
       }
     }
   }
