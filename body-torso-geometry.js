@@ -9,7 +9,7 @@ const TORSO_LAYOUTS = Object.freeze({
   mermaid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36 }],
   beast: [{ id: "quadruped-torso", chain: ["pelvis", "spine", "withers"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.78, bottomCenter: true }],
   centaur: [
-    { id: "equine-torso", chain: ["horsePelvis", "horseSpine", "withers"], bottom: ["rrHip", "rlHip"], top: ["frHip", "flHip"], topFactor: 0.78 },
+    { id: "equine-torso", chain: ["horsePelvis", "horseSpine", "withers"], bottom: ["rrHip", "rlHip"], top: ["frHip", "flHip"], topFactor: 0.78, topCenter: true },
     { id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36 },
   ],
   dragon: [{ id: "draconic-torso", chain: ["pelvis", "spine", "chest"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.82 }],
@@ -130,6 +130,16 @@ function createContour(layout, projected, profile) {
     const second = projected.get(layout.bottom[1]);
     if (first && second) {
       rawCenterline[0] = {
+        x: (first.x + second.x) / 2,
+        y: (first.y + second.y) / 2,
+      };
+    }
+  }
+  if (layout.topCenter && Array.isArray(layout.top) && layout.top.length >= 2) {
+    const first = projected.get(layout.top[0]);
+    const second = projected.get(layout.top[1]);
+    if (first && second) {
+      rawCenterline[rawCenterline.length - 1] = {
         x: (first.x + second.x) / 2,
         y: (first.y + second.y) / 2,
       };
