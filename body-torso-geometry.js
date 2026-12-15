@@ -2,10 +2,10 @@ import { bodyShapeScale } from "./body-shape-profile.js";
 import { projectJoint } from "./model-lib.js";
 
 const TORSO_LAYOUTS = Object.freeze({
-  human: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, topCenter: true, topCenterBeforeEnd: true }],
-  anthro: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, topCenter: true, topCenterBeforeEnd: true }],
-  hybrid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, topCenter: true, topCenterBeforeEnd: true }],
-  fairy: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, topCenter: true, topCenterBeforeEnd: true }],
+  human: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomCenter: true, topCenter: true, topCenterBeforeEnd: true }],
+  anthro: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomCenter: true, topCenter: true, topCenterBeforeEnd: true }],
+  hybrid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomCenter: true, topCenter: true, topCenterBeforeEnd: true }],
+  fairy: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomCenter: true, topCenter: true, topCenterBeforeEnd: true }],
   mermaid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36, topCenter: true, topCenterBeforeEnd: true }],
   beast: [{ id: "quadruped-torso", chain: ["pelvis", "spine", "withers"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 1, bottomCenter: true, topCenter: true }],
   centaur: [
