@@ -176,8 +176,40 @@ function createContour(layout, projected, profile) {
       const dy = after.y - before.y;
       const length = Math.hypot(dx, dy);
       if (!Number.isFinite(length) || length < 1e-8) return null;
-      const normalX = -dy / length;
-      const normalY = dx / length;
+      let normalX = -dy / length;
+      let normalY = dx / length;
+
+      const alignNormalToPair = (pair, influence) => {
+        if (!Array.isArray(pair) || pair.length < 2 || influence <= 0) return;
+        const first = projected.get(pair[0]);
+        const second = projected.get(pair[1]);
+        if (!first || !second) return;
+        let anchorX = second.x - first.x;
+        let anchorY = second.y - first.y;
+        const anchorLength = Math.hypot(anchorX, anchorY);
+        if (!Number.isFinite(anchorLength) || anchorLength < 1e-8) return;
+        anchorX /= anchorLength;
+        anchorY /= anchorLength;
+        if (anchorX * normalX + anchorY * normalY < 0) {
+          anchorX *= -1;
+          anchorY *= -1;
+        }
+        const blendX = normalX * (1 - influence) + anchorX * influence;
+        const blendY = normalY * (1 - influence) + anchorY * influence;
+        const blendLength = Math.hypot(blendX, blendY);
+        if (blendLength > 1e-8) {
+          normalX = blendX / blendLength;
+          normalY = blendY / blendLength;
+        }
+      };
+      const anchorBlend = (distanceFromEnd) => {
+        const range = 0.12;
+        const ratio = Math.max(0, Math.min(1, 1 - distanceFromEnd / range));
+        return ratio * ratio * (3 - 2 * ratio);
+      };
+      alignNormalToPair(layout.bottom, anchorBlend(t));
+      alignNormalToPair(layout.top, anchorBlend(1 - t));
+
       const shoulderT = 0.82;
       const taperT = Math.max(0, Math.min(1, (t - shoulderT) / (1 - shoulderT)));
       const halfWidthAtT = t <= shoulderT
