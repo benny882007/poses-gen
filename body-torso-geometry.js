@@ -216,7 +216,8 @@ function createContour(layout, projected, profile) {
         ? bottomSpan + (topSpan - bottomSpan) * (t / shoulderT)
         : topSpan + (topSpan * layout.topFactor - topSpan) * taperT;
       const baseHalfWidth = halfWidthAtT / 2;
-      const radius = Math.max(1, baseHalfWidth * profileScale(profile, t) * widthFactor);
+      const attachmentWidthFactor = 1 - (1 - widthFactor) * Math.sin(Math.PI * t);
+      const radius = Math.max(1, baseHalfWidth * profileScale(profile, t) * attachmentWidthFactor);
       widths.push(radius);
       left.push({ x: center.x + normalX * radius, y: center.y + normalY * radius });
       right.push({ x: center.x - normalX * radius, y: center.y - normalY * radius });
