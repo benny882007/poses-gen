@@ -2,15 +2,15 @@ import { bodyShapeScale } from "./body-shape-profile.js";
 import { projectJoint } from "./model-lib.js";
 
 const TORSO_LAYOUTS = Object.freeze({
-  human: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34 }],
-  anthro: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34 }],
-  hybrid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34 }],
-  fairy: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34 }],
-  mermaid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36 }],
+  human: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, topCenter: true, topCenterBeforeEnd: true }],
+  anthro: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, topCenter: true, topCenterBeforeEnd: true }],
+  hybrid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, topCenter: true, topCenterBeforeEnd: true }],
+  fairy: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, topCenter: true, topCenterBeforeEnd: true }],
+  mermaid: [{ id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36, topCenter: true, topCenterBeforeEnd: true }],
   beast: [{ id: "quadruped-torso", chain: ["pelvis", "spine", "withers"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 1, bottomCenter: true, topCenter: true }],
   centaur: [
     { id: "equine-torso", chain: ["horsePelvis", "horseSpine", "withers"], bottom: ["rrHip", "rlHip"], top: ["frHip", "flHip"], topFactor: 1, bottomCenter: true, topCenter: true },
-    { id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36 },
+    { id: "human-torso", chain: ["pelvis", "neck"], bottom: ["pelvis"], top: ["rShoulder", "lShoulder"], topFactor: 0.34, bottomFactor: 0.36, topCenter: true, topCenterBeforeEnd: true },
   ],
   dragon: [{ id: "draconic-torso", chain: ["pelvis", "spine", "chest"], bottom: ["rHip", "lHip"], top: ["rShoulder", "lShoulder"], topFactor: 0.82 }],
 });
@@ -135,20 +135,41 @@ function createContour(layout, projected, profile) {
       };
     }
   }
+  let topAnchorPoint = null;
   if (layout.topCenter && Array.isArray(layout.top) && layout.top.length >= 2) {
     const first = projected.get(layout.top[0]);
     const second = projected.get(layout.top[1]);
     if (first && second) {
-      rawCenterline.push({
+      topAnchorPoint = {
         x: (first.x + second.x) / 2,
         y: (first.y + second.y) / 2,
-      });
+      };
+      if (layout.topCenterBeforeEnd && rawCenterline.length >= 2) {
+        rawCenterline.splice(rawCenterline.length - 1, 0, topAnchorPoint);
+      } else {
+        rawCenterline.push(topAnchorPoint);
+      }
     }
   }
   const centerline = rawCenterline.filter((point, index) =>
     index === 0 || distance(rawCenterline[index - 1], point) > 1e-8,
   );
   if (centerline.length < 2) return null;
+
+  let topAnchorT = 1;
+  if (topAnchorPoint) {
+    const anchorIndex = centerline.indexOf(topAnchorPoint);
+    if (anchorIndex >= 0) {
+      let totalLength = 0;
+      let anchorLength = 0;
+      for (let i = 1; i < centerline.length; i += 1) {
+        const segmentLength = distance(centerline[i - 1], centerline[i]);
+        totalLength += segmentLength;
+        if (i <= anchorIndex) anchorLength += segmentLength;
+      }
+      if (totalLength > 0) topAnchorT = anchorLength / totalLength;
+    }
+  }
 
   const topSpan = pairWidth(projected, layout.top);
   const bottomSpan = pairWidth(
@@ -208,7 +229,7 @@ function createContour(layout, projected, profile) {
         return ratio * ratio * (3 - 2 * ratio);
       };
       alignNormalToPair(layout.bottom, anchorBlend(t));
-      alignNormalToPair(layout.top, anchorBlend(1 - t));
+      alignNormalToPair(layout.top, anchorBlend(Math.abs(t - topAnchorT)));
 
       const shoulderT = 0.82;
       const taperT = Math.max(0, Math.min(1, (t - shoulderT) / (1 - shoulderT)));
@@ -222,7 +243,7 @@ function createContour(layout, projected, profile) {
         radius = radius * (1 - blend) + (bottomSpan / 2) * blend;
       }
       if (layout.topCenter) {
-        const blend = anchorBlend(1 - t);
+        const blend = anchorBlend(Math.abs(t - topAnchorT));
         radius = radius * (1 - blend) + (topSpan / 2) * blend;
       }
       widths.push(radius);
